@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2
+
+* **Fixed:** docks (Plank, Dash to Dock, Dash to Panel, Xfce docks…) showed a second generic icon for the
+  SuperInstall window instead of highlighting the SuperInstall launcher. The window now identifies itself
+  as `superinstall` and has its own icon.
+
 ## 1.1.1
 
 * **Fixed:** after updating, *Restart* could leave SuperInstall closed instead of reopening it.

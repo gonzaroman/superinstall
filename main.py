@@ -29,17 +29,20 @@ def main():
     # Some icon themes contain SVG features Qt warns about; harmless.
     os.environ.setdefault("QT_LOGGING_RULES", "qt.svg.warning=false")
     try:
-        from utils.qt import QApplication, QT_API, adaptar_al_escritorio
+        from utils.qt import QApplication, QIcon, QT_API, adaptar_al_escritorio
     except ImportError as e:
         _avisar_falta_qt(e)
         sys.exit(1)
 
     from gui.main_window import InstaladorPro
 
-    app = QApplication(sys.argv)
+    # On X11 Qt takes WM_CLASS from argv[0] ("main.py"); docks need "superinstall" to match the .desktop file.
+    app = QApplication(["superinstall", *sys.argv[1:]])
     app.setApplicationName("SuperInstall")
     app.setOrganizationName("GonzaRoman")
     app.setDesktopFileName("superinstall")
+    icono_local = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icons", "app.png")
+    app.setWindowIcon(QIcon.fromTheme("superinstall", QIcon(icono_local)))
     adaptar_al_escritorio(app)
     if os.environ.get("SUPERINSTALL_DEBUG"):
         print(f"SuperInstall using {QT_API}")

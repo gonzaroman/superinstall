@@ -27,15 +27,16 @@ def cargar_traducciones():
         for env_var in ('LANGUAGE', 'LC_ALL', 'LC_MESSAGES', 'LANG'):
             val = os.environ.get(env_var)
             if val:
-                lang_code = val.split('_')[0].split('.')[0].lower()
+                # LANGUAGE puede ser una lista: "es_ES:es:en"
+                lang_code = val.split(':')[0].split('_')[0].split('.')[0].lower()
                 break
         
         # 2. Intento de respaldo: Librería locale
-        if lang_code == "en":
-            sys_lang, _ = locale.getdefaultlocale()
-            if sys_lang:
+        if lang_code in ("en", "c", "posix"):
+            sys_lang = locale.getlocale()[0]
+            if sys_lang and sys_lang not in ("C", "POSIX"):
                 lang_code = sys_lang[:2].lower()
-    except:
+    except Exception:
         lang_code = "en"
 
     # 3. Definir rutas usando la función CORREGIDA
@@ -58,3 +59,11 @@ def cargar_traducciones():
     except Exception as e:
         print(f"Error crítico cargando traducciones desde {ruta_final}: {e}")
         return {"window_title": "SuperInstall", "welcome_msg": "Welcome"}
+
+def leer_version():
+    """Versión de SuperInstall (archivo VERSION en la raíz de la app)."""
+    try:
+        with open(obtener_ruta_recurso("VERSION"), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""

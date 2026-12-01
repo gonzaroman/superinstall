@@ -1,0 +1,16 @@
+Package: superinstall
+Version: @VERSION@
+Architecture: all
+Maintainer: gonzroman <thesuperinstall@gmail.com>
+Installed-Size: @SIZE@
+Depends: python3 (>= 3.8), python3-pyqt6 | python3-pyside6.qtwidgets | python3-pyqt5, pkexec | policykit-1
+Recommends: qt6-svg-plugins | libqt6svg6 | libqt5svg5, flatpak
+Suggests: snapd
+Section: admin
+Priority: optional
+Homepage: https://github.com/gonzaroman/superinstall
+Description: Universal installer for .deb, .rpm, AppImage, Flatpak and Snap
+ SuperInstall installs and removes .deb, AppImage, Flatpak and Snap apps
+ by drag and drop, from a single window. It uses the Qt library provided
+ by the distribution (PyQt6, PySide6 or PyQt5), so it also works on older
+ processors without SSE4.2.

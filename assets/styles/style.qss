@@ -1,276 +1,402 @@
-
 /* =======================================================
-   GENERAL & VENTANAS DE DIÁLOGO (FUSIÓN FINAL)
+   SuperInstall · tema "Midnight"
+   Paleta
+     fondo #101219 · lateral #14161f · superficie #181b25 / #1c202b
+     borde #252a37 / #2f3545
+     texto #e8ebf2 · secundario #8a92a6 · tenue #5d6578
+     acento #5b8cff · éxito #2fb67c · aviso #f0a43a · peligro #ef5350
+   La fuente es la del escritorio (no se fija aquí).
    ======================================================= */
-QMainWindow {
-    background-color: #0f111a;
-}
 
 QWidget {
-    font-family: 'Segoe UI', 'Ubuntu', sans-serif;
-    color: #e2e8f0;
+    color: #e8ebf2;
 }
 
 QWidget#central_widget {
-    background-color: #0f111a;
-    border: 1px solid #2d3748;
-    border-radius: 12px;
+    background-color: #101219;
+    border: 1px solid #252a37;
+    border-radius: 14px;
 }
 
-/* DIÁLOGOS DE MENSAJE (QMessageBox) */
-QMessageBox {
-    background-color: #1a1d26;
-}
-
-QMessageBox QLabel {
-    color: #ffffff;
-    font-size: 15px;
-    padding: 10px;
-}
-
-QMessageBox QPushButton {
-    background-color: #34495e;
-    color: #ffffff;
-    border-radius: 6px;
-    padding: 8px 20px;
-    min-width: 80px;
-    font-weight: bold;
-    font-size: 13px;
-}
-
-QMessageBox QPushButton:hover {
-    background-color: #3498db;
-}
-
-/* =======================================================
-   BARRA DE TÍTULO Y CONTROLES (VISIBILIDAD TOTAL)
-   ======================================================= */
+/* ---------------- Barra de título ---------------- */
 QWidget#barra_titulo {
-    background-color: #080a0f;
-    border-top-left-radius: 12px;
-    border-top-right-radius: 12px;
-    border-bottom: 2px solid #1a202c;
+    background-color: transparent;
+    border-bottom: 1px solid #1d212c;
 }
 
 QLabel#titulo_ventana {
-    color: #888da0;
-    font-size: 12px;
-    font-weight: bold;
-    text-transform: uppercase;
+    color: #c3c9d6;
+    font-size: 13px;
+    font-weight: 600;
 }
 
 QPushButton#btn_control, QPushButton#btn_control_close {
     background-color: transparent;
     border: none;
-    color: #ffffff; /* Blanco puro para que la raya y la X brillen */
-    font-size: 18px; /* Un poco más grande para facilitar el clic */
-    font-weight: bold;
-    width: 35px;
-    height: 35px;
+    border-radius: 14px;
+    color: #8a92a6;
+    font-size: 14px;
 }
 
 QPushButton#btn_control:hover {
-    background-color: rgba(255, 255, 255, 0.1);
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #e8ebf2;
 }
 
 QPushButton#btn_control_close:hover {
-    background-color: #e74c3c;
-    color: white;
-}
-
-/* =======================================================
-   SIDEBAR (NAVEGACIÓN)
-   ======================================================= */
-QWidget#sidebar {
-    background-color: #161922;
-    border-right: 1px solid #2d3748;
-    border-bottom-left-radius: 12px;
-}
-
-QToolButton#btn_nav {
-    background-color: rgba(255, 255, 255, 0.05);
-    border: 1px solid transparent;
-    border-radius: 12px;
-    color: #888da0;
-    font-weight: 600;
-    font-size: 14px;
-    padding: 15px;
-    margin: 5px 10px;
-}
-
-QToolButton#btn_nav:hover {
-    background-color: rgba(255, 255, 255, 0.05);
+    background-color: #ef5350;
     color: #ffffff;
-    border: 1px solid #3498db;
 }
 
-QToolButton#btn_nav[active="true"] {
-    background-color: rgba(52, 152, 219, 0.15);
-    border: 2px solid #3498db;
-    color: #3498db;
+/* ---------------- Franja de actualización ---------------- */
+QFrame#barra_actualizacion {
+    background-color: rgba(91, 140, 255, 0.12);
+    border-bottom: 1px solid rgba(91, 140, 255, 0.25);
 }
 
-/* =======================================================
-   SECCIÓN INSTALAR (HOME)
-   ======================================================= */
-QWidget#contenedor_icono {
-    background-color: rgba(255, 255, 255, 0.02);
-    border: 2px dashed #3498db;
-    border-radius: 25px;
+QLabel#lbl_actualizacion {
+    color: #c9d7ff;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+QPushButton#btn_act_primario {
+    background-color: #5b8cff;
+    border: none;
+    border-radius: 7px;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 0 14px;
+}
+QPushButton#btn_act_primario:hover    { background-color: #74a0ff; }
+QPushButton#btn_act_primario:disabled { background-color: #2f3a5c; color: #8a96b8; }
+
+QPushButton#btn_act_secundario {
+    background-color: transparent;
+    border: 1px solid rgba(155, 184, 255, 0.35);
+    border-radius: 7px;
+    color: #c9d7ff;
+    font-size: 12px;
+    padding: 0 12px;
+}
+QPushButton#btn_act_secundario:hover { background-color: rgba(155, 184, 255, 0.10); }
+
+QPushButton#btn_act_cerrar {
+    background-color: transparent;
+    border: none;
+    border-radius: 13px;
+    color: #8a96b8;
+    font-size: 12px;
+}
+QPushButton#btn_act_cerrar:hover { background-color: rgba(255, 255, 255, 0.08); color: #ffffff; }
+
+/* ---------------- Barra lateral ---------------- */
+QWidget#sidebar {
+    background-color: #14161f;
+    border-right: 1px solid #1d212c;
+    border-bottom-left-radius: 14px;
+}
+
+QPushButton#nav_item {
+    background-color: transparent;
+    border: none;
+    border-radius: 9px;
+    color: #a7aec0;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    padding-left: 12px;
+}
+
+QPushButton#nav_item:hover {
+    background-color: rgba(255, 255, 255, 0.05);
+    color: #e8ebf2;
+}
+
+QPushButton#nav_item:checked {
+    background-color: rgba(91, 140, 255, 0.16);
+    color: #9bb8ff;
+    font-weight: 600;
+}
+
+QLabel#lbl_version_app {
+    color: #5d6578;
+    font-size: 11px;
+    padding-left: 12px;
+}
+
+QPushButton#btn_buscar_act {
+    background: transparent;
+    border: none;
+    color: #7f9cdb;
+    font-size: 11px;
+    text-align: left;
+    padding: 2px 12px 0 12px;
+}
+QPushButton#btn_buscar_act:hover    { color: #a9c1ff; text-decoration: underline; }
+QPushButton#btn_buscar_act:disabled { color: #8a92a6; }
+
+/* ---------------- Vista Instalar ---------------- */
+QFrame#zona_drop {
+    background-color: #161922;
+    border: 2px dashed #2f3545;
+    border-radius: 20px;
+}
+
+QFrame#zona_drop[arrastrando="true"] {
+    background-color: rgba(91, 140, 255, 0.10);
+    border: 2px dashed #5b8cff;
+}
+
+QLabel#label_logo_principal {
+    background: transparent;
+    border: none;
+}
+
+QLabel#label_logo_principal[emoji="true"] {
+    font-size: 72px;
 }
 
 QLabel#label_nombre {
-    font-size: 28px;
-    font-weight: bold;
+    background: transparent;
+    border: none;
     color: #ffffff;
+    font-size: 22px;
+    font-weight: 700;
 }
 
 QLabel#label_version {
-    font-size: 15px;
-    color: #888da0;
+    background: transparent;
+    border: none;
+    color: #8a92a6;
+    font-size: 13px;
+}
+
+QLabel#chip_formato {
+    background-color: #1f2330;
+    border: 1px solid #2f3545;
+    border-radius: 10px;
+    color: #b4bbcb;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
 }
 
 QProgressBar {
-    background-color: #1a1d21;
-    border: 1px solid #2d3748;
-    border-radius: 8px;
-    text-align: center;
-    height: 20px;
-    font-weight: bold;
+    background-color: #232836;
+    border: none;
+    border-radius: 3px;
 }
 
 QProgressBar::chunk {
-    background-color: #3498db;
-    border-radius: 6px;
+    background-color: #5b8cff;
+    border-radius: 3px;
 }
 
-QPushButton#btn_abrir, QPushButton#btn_instalar {
-    background-color: #3498db;
+/* Botones de acción */
+QPushButton#btn_primario {
+    background-color: #5b8cff;
     border: none;
     border-radius: 10px;
-    color: white;
-    font-weight: bold;
-    font-size: 15px;
-    padding: 12px;
-}
-
-QPushButton#btn_instalar:hover {
-    background-color: #2ecc71; /* Verde de confirmación de tu código original */
-    
-}
-
-/* =======================================================
-   SECCIÓN GESTIONAR (LISTA DE APPS)
-   ======================================================= */
-QLineEdit#barra_busqueda {
-    background-color: #1a1d21;
-    border: 2px solid #34495e;
-    border-radius: 12px;
-    padding: 12px 15px;
     color: #ffffff;
-    font-size: 15px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+QPushButton#btn_primario:hover   { background-color: #74a0ff; }
+QPushButton#btn_primario:pressed { background-color: #4a78e6; }
+QPushButton#btn_primario:disabled {
+    background-color: #2a2f3d;
+    color: #6b7386;
+}
+
+QPushButton#btn_primario[variante="aviso"]         { background-color: #f0a43a; color: #1a1205; }
+QPushButton#btn_primario[variante="aviso"]:hover   { background-color: #f4b65c; }
+QPushButton#btn_primario[variante="exito"]         { background-color: #2fb67c; }
+QPushButton#btn_primario[variante="exito"]:hover   { background-color: #3fc98d; }
+QPushButton#btn_primario[variante="peligro"]       { background-color: #ef5350; }
+QPushButton#btn_primario[variante="peligro"]:hover { background-color: #f26b68; }
+
+QPushButton#btn_secundario {
+    background-color: transparent;
+    border: 1px solid #2f3545;
+    border-radius: 10px;
+    color: #c3c9d6;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+QPushButton#btn_secundario:hover {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-color: #3c4356;
+    color: #ffffff;
+}
+
+/* ---------------- Vista Mis aplicaciones ---------------- */
+QLabel#titulo_gestor {
+    color: #ffffff;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+QLabel#lbl_contador {
+    color: #5d6578;
+    font-size: 12px;
+}
+
+QLineEdit#barra_busqueda {
+    background-color: #181b25;
+    border: 1px solid #252a37;
+    border-radius: 10px;
+    padding: 0 12px;
+    color: #e8ebf2;
+    font-size: 13px;
+    selection-background-color: #5b8cff;
 }
 
 QLineEdit#barra_busqueda:focus {
-    border: 2px solid #3498db;
-    background-color: #1f242d;
+    border: 1px solid #5b8cff;
+    background-color: #1b1f2a;
 }
 
-QScrollArea#scroll_area {
-    border: none;
+QScrollArea#scroll_area,
+QWidget#contenedor_lista {
     background-color: transparent;
-}
-
-/* TARJETAS DE APP */
-QWidget#widget_app {
-    background-color: #1e2227;
-    border: 1px solid #2c3e50;
-    border-radius: 12px;
-    margin-bottom: 2px;
-    margin-right: 10px;
-}
-
-QWidget#widget_app:hover {
-    background-color: #252a31;
-    border: 1px solid #3498db;
-}
-
-QLabel#lbl_nombre_app {
-    font-size: 16px;
-    font-weight: bold;
-    color: #ffffff;
-}
-
-QLabel#lbl_id_app {
-    font-size: 13px;
-    color: #95a5a6;
-}
-
-/* BOTONES DENTRO DE LA LISTA */
-QPushButton#btn_eliminar_app, QPushButton#btn_accion_app {
-    background-color: #c0392b;
-    color: #ffffff;
     border: none;
-    border-radius: 8px;
-    font-weight: bold;
-    font-size: 12px;
-    padding: 8px 15px;
 }
 
-QPushButton#btn_eliminar_app:hover, QPushButton#btn_accion_app:hover {
-    background-color: #e74c3c;
+QLabel#titulo_seccion {
+    color: #5d6578;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 12px 4px 2px 4px;
 }
 
-QPushButton#btn_secundario_app {
-    background-color: #2c3e50;
-    color: #ecf0f1;
-    border: 1px solid #34495e;
-    border-radius: 8px;
-    padding: 8px 15px;
+QFrame#widget_app {
+    background-color: #181b25;
+    border: 1px solid #1f2330;
+    border-radius: 12px;
 }
 
-/* BADGES */
-QLabel#badge_tipo {
-    background-color: rgba(52, 152, 219, 0.15);
-    color: #3498db;
-    border: 1px solid rgba(52, 152, 219, 0.4);
-    border-radius: 6px;
-    
-    /* SOLUCIÓN AL TAMAÑO: */
-    padding: 4px 12px;       /* Más espacio lateral */
-    font-size: 11px;         /* Un poco más legible */
-    font-weight: bold;
-    text-transform: uppercase;
-    min-width: 70px;         /* Asegura que quepan palabras largas */
-    alignment: center;       /* Centra el texto dentro del badge */
-}
-
-/* =======================================================
-   BOTÓN VOLVER / CERRAR SELECCIÓN (EL BOTÓN "X")
-   ======================================================= */
-QPushButton#btn_volver {
-    background-color: #c0392b; /* Rojo base */
-    color: white;
-    border-radius: 17px;       /* Mitad del tamaño para hacerlo circular */
-    font-weight: bold;
-    font-size: 14px;
-    width: 34px;               /* Tamaño fijo para círculo perfecto */
-    height: 34px;
-    border: 2px solid rgba(255, 255, 255, 0.1);
-}
-
-QPushButton#btn_volver:hover {
-    background-color: #e74c3c; /* Rojo más brillante */
-    border: 2px solid white;
+QFrame#widget_app:hover {
+    background-color: #1d2130;
+    border: 1px solid #2f3545;
 }
 
 QLabel#lbl_icono_app {
-    background-color: #f9fafb;      /* Fondo blanco para resaltar el icono */
-    border-radius: 8px;             /* Esquinas redondeadas suaves */
-    padding: 5px;                   /* Espacio entre el icono y el borde blanco */
-    min-width: 45px;                /* Tamaño fijo del cuadrado */
-    max-width: 45px;
-    min-height: 45px;
-    max-height: 45px;
-    border: 1px solid #d1d5db;    
+    background: transparent;
+    border: none;
+}
+
+QLabel#lbl_nombre_app {
+    background: transparent;
+    color: #e8ebf2;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+/* Etiqueta de tipo, con un color para cada formato */
+QLabel#badge_tipo {
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 7px;
+    background-color: rgba(138, 146, 166, 0.14);
+    color: #9aa2b5;
+}
+QLabel#badge_tipo[tipo="flatpak"]  { background-color: rgba(139, 124, 255, 0.16); color: #a99eff; }
+QLabel#badge_tipo[tipo="snap"]     { background-color: rgba(240, 140, 58, 0.16);  color: #f5a463; }
+QLabel#badge_tipo[tipo="appimage"] { background-color: rgba(53, 196, 138, 0.16);  color: #4fd39d; }
+QLabel#badge_tipo[tipo="local"]    { background-color: rgba(91, 140, 255, 0.16);  color: #8fb0ff; }
+QLabel#badge_tipo[tipo="deb"]      { background-color: rgba(214, 72, 116, 0.16);  color: #ef7fa2; }
+QLabel#badge_tipo[tipo="rpm"]      { background-color: rgba(64, 176, 200, 0.16);  color: #6fcbe0; }
+
+QPushButton#btn_eliminar_app {
+    background-color: transparent;
+    border: 1px solid #2f3545;
+    border-radius: 8px;
+    color: #a7aec0;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 0 14px;
+}
+
+QPushButton#btn_eliminar_app:disabled {
+    border-color: #232836;
+    color: #4f5669;
+}
+
+QFrame#widget_app[eliminando="true"] {
+    border: 1px solid rgba(239, 83, 80, 0.45);
+}
+
+QFrame#widget_app[eliminando="true"] QPushButton#btn_eliminar_app,
+QFrame#widget_app[eliminando="true"] QPushButton#btn_eliminar_app:disabled {
+    border-color: rgba(239, 83, 80, 0.45);
+    color: #ff7a77;
+}
+
+QFrame#widget_app[eliminada="true"] {
+    border: 1px solid rgba(47, 182, 124, 0.45);
+    background-color: #161922;
+}
+
+QFrame#widget_app[eliminada="true"] QPushButton#btn_eliminar_app:disabled {
+    border-color: rgba(47, 182, 124, 0.45);
+    color: #4fd39d;
+}
+
+QPushButton#btn_eliminar_app:hover {
+    background-color: rgba(239, 83, 80, 0.14);
+    border-color: #ef5350;
+    color: #ff7a77;
+}
+
+/* Barras de desplazamiento finas */
+QScrollBar:vertical {
+    background: transparent;
+    width: 8px;
+    margin: 2px;
+}
+QScrollBar::handle:vertical {
+    background: #2f3545;
+    border-radius: 3px;
+    min-height: 40px;
+}
+QScrollBar::handle:vertical:hover { background: #3c4356; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+
+/* ---------------- Diálogos ---------------- */
+QMessageBox, QDialog {
+    background-color: #181b25;
+}
+
+QMessageBox QLabel {
+    color: #e8ebf2;
+    font-size: 14px;
+}
+
+QMessageBox QPushButton, QDialog QPushButton {
+    background-color: #262b3a;
+    color: #e8ebf2;
+    border: 1px solid #2f3545;
+    border-radius: 8px;
+    padding: 7px 18px;
+    min-width: 80px;
+    font-size: 13px;
+}
+
+QMessageBox QPushButton:hover, QDialog QPushButton:hover {
+    background-color: #5b8cff;
+    border-color: #5b8cff;
+}
+
+QToolTip {
+    background-color: #232836;
+    color: #e8ebf2;
+    border: 1px solid #2f3545;
+    border-radius: 6px;
+    padding: 4px 8px;
 }

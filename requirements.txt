@@ -1,4 +1,7 @@
-PySide6==6.10.1
-PySide6_Addons==6.10.1
-PySide6_Essentials==6.10.1
-shiboken6==6.10.1
+# SuperInstall usa la librería Qt para Python que tenga el sistema, en este orden:
+#   PyQt6  >  PySide6  >  PyQt5
+# En Linux instálala con el gestor de paquetes (funciona también en CPUs antiguas):
+#   Debian/Ubuntu: python3-pyqt6   Fedora: python3-pyqt6
+#   openSUSE: python3-PyQt6        Arch: python-pyqt6
+# Solo para desarrollo con pip (requiere CPU con SSE4.2):
+PyQt6>=6.2

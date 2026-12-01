@@ -1,6 +1,5 @@
 import subprocess
 import os
-import threading
 from .base import BaseManager
 
 class SnapManager(BaseManager):
@@ -17,10 +16,6 @@ class SnapManager(BaseManager):
         
         return nombre.capitalize(), f"{txt_tipo} • {peso} • {txt_estado}"
 
-    def buscar_icono(self, ruta_archivo):
-        """Para instalaciones nuevas desde archivo, usamos el cohete."""
-        self.comunicador.icono_listo.emit("")
-
     def esta_instalado(self, app_id):
         """Verifica si el snap está en la lista de instalados."""
         try:
@@ -32,9 +27,8 @@ class SnapManager(BaseManager):
         """
         Instala un paquete Snap local capturando el progreso en tiempo real.
         """
-        # 1. Comando como cadena (string) para que funcione con shell=True en BaseManager
-        # Usamos pkexec para la elevación de privilegios
-        comando = f"pkexec snap install --dangerous '{ruta_archivo}'"
+        # 1. Comando como lista de argumentos (sin shell); pkexec pide la contraseña
+        comando = ["pkexec", "snap", "install", "--dangerous", os.path.abspath(ruta_archivo)]
         
         # 2. Definimos el patrón para buscar el porcentaje (ejemplo: "Mounting snap 15%")
         patron_snap = r"(\d+)%"
@@ -44,10 +38,7 @@ class SnapManager(BaseManager):
         exito = self.ejecutar_comando_con_progreso(comando, patron_snap)
         
         # 4. Emitimos el resultado final
-        if exito:
-            self.comunicador.instalacion_completada.emit(True, "install_success")
-        else:
-            self.comunicador.instalacion_completada.emit(False, "install_error")
+        self.emitir_resultado(exito)
 
     def buscar_icono(self, ruta_archivo):
         """Si es un archivo .snap externo, usamos el logo de Snap."""
@@ -68,7 +59,9 @@ class SnapManager(BaseManager):
                     if not parts: continue
                     snap_id = parts[0]
                     
-                    if snap_id in ["core", "core18", "core20", "core22", "bare", "gtk-common-themes", "snapd"]:
+                    # Runtimes y piezas internas de snap: no son apps del usuario
+                    if (snap_id in ("bare", "snapd", "gtk-common-themes", "firmware-updater")
+                            or snap_id.startswith(("core", "gnome-", "kde-frameworks", "mesa-"))):
                         continue
 
                     # BUSCADOR DE ICONOS MEJORADO
@@ -105,6 +98,7 @@ class SnapManager(BaseManager):
         return apps
 
     def desinstalar(self, app_id):
+        self.motivo = "delete_error"
         try:
             print(f"Iniciando comando: pkexec snap remove {app_id}")
             # Añadimos capture_output=True y text=True para leer el error real

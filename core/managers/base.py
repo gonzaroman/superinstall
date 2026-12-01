@@ -7,7 +7,6 @@ from abc import ABC, abstractmethod
 
 
 def carpeta_temporal(nombre):
-    """Carpeta temporal propia del usuario (evita choques entre usuarios en /tmp)."""
     ruta = os.path.join(tempfile.gettempdir(), f"superinstall-{os.getuid()}", nombre)
     os.makedirs(ruta, exist_ok=True)
     return ruta
@@ -21,11 +20,6 @@ class BaseManager(ABC):
         self.ultimo_error = ""
 
     def ejecutar_comando_con_progreso(self, comando, patron_regex=None):
-        """
-        Ejecuta un comando (lista de argumentos, sin shell) leyendo su salida línea a
-        línea. Si una línea encaja con patron_regex, su primer grupo se envía como
-        porcentaje de progreso a la interfaz. Devuelve True si terminó bien.
-        """
         self.ultimo_error = ""
         ultimas_lineas = []
         try:
@@ -35,7 +29,8 @@ class BaseManager(ABC):
                 stderr=subprocess.STDOUT,
                 text=True,
                 bufsize=1,
-                start_new_session=True,  # Permite cancelar todo el grupo de procesos
+                # Own process group so Cancel can kill pkexec and all its children.
+                start_new_session=True,
             )
             for linea in self.proceso_actual.stdout:
                 linea = linea.strip()
@@ -52,15 +47,14 @@ class BaseManager(ABC):
                             pass
 
             proceso = self.proceso_actual
-            if proceso is None:  # Cancelado por el usuario
+            if proceso is None:
                 return False
             proceso.wait()
             if proceso.returncode != 0:
-                # 126/127 = el usuario canceló la contraseña de pkexec
                 self.ultimo_error = "\n".join(ultimas_lineas)
             return proceso.returncode == 0
         except Exception as e:
-            print(f"Error ejecutando comando: {e}")
+            print(f"Error running command: {e}")
             self.ultimo_error = str(e)
             return False
         finally:
@@ -71,16 +65,14 @@ class BaseManager(ABC):
         self.proceso_actual = None
         if proceso:
             try:
-                # Mata pkexec y todos sus hijos (apt, dnf, flatpak…)
                 os.killpg(os.getpgid(proceso.pid), signal.SIGKILL)
-                print(">>> Proceso cancelado por el usuario.")
+                print(">>> Process cancelled by the user.")
             except ProcessLookupError:
                 pass
             except Exception as e:
-                print(f"Error al cancelar: {e}")
+                print(f"Error while cancelling: {e}")
 
     def obtener_tamano_archivo(self, ruta_archivo):
-        """Tamaño legible (KB/MB/GB)."""
         try:
             tam = os.path.getsize(ruta_archivo)
             if tam < 1024 * 1024:
@@ -94,7 +86,6 @@ class BaseManager(ABC):
     def emitir_resultado(self, exito):
         self.comunicador.instalacion_completada.emit(exito, "install_success" if exito else "install_error")
 
-    # --- MÉTODOS ABSTRACTOS (A implementar por cada formato) ---
     @abstractmethod
     def obtener_datos(self, ruta_archivo): pass
 

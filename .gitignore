@@ -1,35 +1,24 @@
-# ==========================================
-# Entornos virtuales
-# ==========================================
+# Virtual environments
 .venv/
 venv/
 env/
 
-# ==========================================
-# Caché de Python
-# ==========================================
+# Python cache
 **/__pycache__/
 *.py[cod]
 *$py.class
 
-
-# No subimos el archivo instalador final al código
-# (El .deb se sube a GitHub Releases, no al repo)
+# Built packages are attached to GitHub Releases, not committed
 *.deb
+dist/
 
-# ==========================================
-# Configuración de IDEs
-# ==========================================
+# IDE settings
 .vscode/
 .idea/
 .project
 .settings/
 
-# ==========================================
-# Archivos temporales y Logs
-# ==========================================
+# Temporary files and logs
 .DS_Store
 Thumbs.db
 *.log
-# Paquetes generados por build-deb.sh
-dist/

@@ -67,5 +67,6 @@
     "btn_check_updates": "Проверить обновления",
     "checking_updates": "Проверка…",
     "up_to_date": "✓ У вас последняя версия",
-    "check_failed": "Нет соединения"
+    "check_failed": "Нет соединения",
+    "qt_missing": "SuperInstall требуется библиотека Qt для Python.\n\nУстановите её командой:"
 }

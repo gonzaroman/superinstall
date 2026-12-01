@@ -1,10 +1,3 @@
-"""
-Registro de los paquetes .deb/.rpm instalados con SuperInstall.
-
-Muchos paquetes (herramientas de terminal, drivers…) no tienen entrada en el menú, así que
-no aparecerían en "Gestionar". Los apuntamos aquí para poder verlos y quitarlos después.
-Archivo: ~/.local/share/superinstall/instalados.json
-"""
 import glob
 import gzip
 import json
@@ -18,7 +11,8 @@ CARPETA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/
 ARCHIVO = os.path.join(CARPETA, "instalados.json")
 CARPETA_ICONOS = os.path.join(CARPETA, "iconos")
 
-# Así lanza SuperInstall apt-get: nos sirve para reconocer instalaciones antiguas en el historial
+# Records .deb/.rpm packages installed with SuperInstall, so the ones without a menu entry
+# can be listed and removed. The apt command line below identifies older installs in apt's history.
 _FIRMA_APT = "apt-get install -y -o Dpkg::Progress-Fancy=1 /"
 
 
@@ -38,7 +32,7 @@ def _guardar(datos):
     temporal = ARCHIVO + ".tmp"
     with open(temporal, "w", encoding="utf-8") as f:
         json.dump(datos, f, ensure_ascii=False, indent=2)
-    os.replace(temporal, ARCHIVO)  # Escritura atómica: nunca queda un JSON a medias
+    os.replace(temporal, ARCHIVO)
 
 
 def _clave(formato, paquete):
@@ -46,7 +40,6 @@ def _clave(formato, paquete):
 
 
 def registrar(formato, paquete, icono=None):
-    """Apunta un paquete recién instalado (formato: 'deb' o 'rpm')."""
     if not paquete:
         return
     datos = _leer()
@@ -76,7 +69,6 @@ def olvidar(formato, paquete):
 
 
 def _importar_historial_apt(datos):
-    """Una sola vez: recupera los .deb que SuperInstall instaló antes de existir este registro."""
     if datos.get("historial_importado") or not shutil.which("dpkg"):
         return False
     encontrados = []
@@ -91,7 +83,6 @@ def _importar_historial_apt(datos):
                     elif linea.startswith("Commandline:"):
                         bloque_superinstall = _FIRMA_APT in linea
                     elif bloque_superinstall and linea.startswith(("Install:", "Reinstall:", "Upgrade:")):
-                        # "Install: dep:amd64 (1.0, automatic), app:amd64 (2.0)" -> solo lo no automático
                         for item in re.split(r"\),\s*", linea.split(":", 1)[1]):
                             if "automatic" in item:
                                 continue
@@ -120,7 +111,6 @@ def _instalado(formato, paquete):
 
 
 def _tiene_entrada_en_menu(formato, paquete):
-    """¿El paquete trae un .desktop visible? Entonces ya sale en la lista por su acceso."""
     try:
         if formato == "deb":
             archivos = subprocess.run(["dpkg-query", "-L", paquete], capture_output=True, text=True).stdout
@@ -152,17 +142,13 @@ def _resumen(formato, paquete):
 
 
 def paquetes_sin_menu():
-    """
-    Paquetes instalados con SuperInstall que siguen instalados y no tienen entrada en el menú.
-    Devuelve dicts {formato, paquete, nombre, resumen, icono}. Limpia los que ya no existen.
-    """
     datos = _leer()
     cambios = _importar_historial_apt(datos)
     resultado = []
     for clave, entrada in list(datos["paquetes"].items()):
         formato, paquete = entrada.get("formato"), entrada.get("paquete")
         if not _instalado(formato, paquete):
-            del datos["paquetes"][clave]  # Se quitó por otro camino (terminal, centro de software…)
+            del datos["paquetes"][clave]
             cambios = True
             continue
         if _tiene_entrada_en_menu(formato, paquete):

@@ -2,7 +2,7 @@
 set -e
 
 if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
-    # Restos de versiones antiguas (entorno virtual y cachés de Python)
+    # Leftovers from old versions (virtualenv) and Python caches
     rm -rf /usr/share/superinstall/venv
     find /usr/share/superinstall -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
     rmdir --ignore-fail-on-non-empty /usr/share/superinstall 2>/dev/null || true

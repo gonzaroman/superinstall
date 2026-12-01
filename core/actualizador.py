@@ -1,12 +1,3 @@
-"""
-Actualizaciones de SuperInstall desde las Releases de GitHub.
-
-- Consulta la última Release (sin bloquear la interfaz; si no hay red, no pasa nada).
-- Descarga el archivo adecuado según cómo se instaló SuperInstall y verifica su SHA-256.
-- Devuelve el comando (con pkexec) que instala la actualización.
-
-Para desactivar la comprobación:  SUPERINSTALL_SIN_ACTUALIZAR=1
-"""
 import hashlib
 import json
 import os
@@ -23,14 +14,16 @@ AGENTE = "SuperInstall-actualizador"
 CARPETA_APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+# Numeric comparison: 1.10.0 > 1.9.9 (a string comparison would get it wrong).
 def version_tupla(texto):
-    """'v1.10.2' -> (1, 10, 2). Así 1.10 es mayor que 1.9 (una comparación de texto fallaría)."""
     numeros = [int(n) for n in re.findall(r"\d+", texto or "")][:4]
     return tuple(numeros + [0] * (3 - len(numeros)))
 
 
 def comprobacion_desactivada():
-    return os.environ.get("SUPERINSTALL_SIN_ACTUALIZAR", "").strip() not in ("", "0")
+    # SUPERINSTALL_SIN_ACTUALIZAR is the 1.1.0 name, still accepted
+    valor = os.environ.get("SUPERINSTALL_NO_UPDATE_CHECK") or os.environ.get("SUPERINSTALL_SIN_ACTUALIZAR", "")
+    return valor.strip() not in ("", "0")
 
 
 def _pedir(url, timeout):
@@ -39,18 +32,13 @@ def _pedir(url, timeout):
 
 
 def consultar(version_actual, timeout=8, forzar=False):
-    """
-    Consulta la última Release. Devuelve (estado, info):
-      ('nueva', dict) · ('al_dia', None) · ('error', None) · ('desactivada', None)
-    forzar=True ignora SUPERINSTALL_SIN_ACTUALIZAR (comprobación pedida por el usuario).
-    """
     if (comprobacion_desactivada() and not forzar) or not version_actual:
         return "desactivada", None
     try:
         with _pedir(API_ULTIMA, timeout) as r:
             release = json.load(r)
     except Exception as e:
-        print(f"No se pudo comprobar si hay actualizaciones: {e}")
+        print(f"Could not check for updates: {e}")
         return "error", None
     etiqueta = release.get("tag_name", "")
     if release.get("draft") or release.get("prerelease") or version_tupla(etiqueta) <= version_tupla(version_actual):
@@ -67,12 +55,10 @@ def consultar(version_actual, timeout=8, forzar=False):
 
 
 def buscar_actualizacion(version_actual, timeout=8):
-    """Datos de la última Release si es más nueva que la instalada; None en cualquier otro caso."""
     return consultar(version_actual, timeout)[1]
 
 
 def modo_instalacion():
-    """Cómo está instalado SuperInstall: 'deb', 'rpm', 'script' (install.sh) o 'fuente' (código)."""
     principal = os.path.join(CARPETA_APP, "main.py")
     if shutil.which("dpkg-query"):
         if subprocess.run(["dpkg-query", "-S", principal], capture_output=True).returncode == 0:
@@ -95,9 +81,8 @@ def _asset_para(info, modo):
 
 
 def se_puede_actualizar(info, modo):
-    """¿Hay forma automática de instalar esta Release con el modo de instalación actual?"""
     if modo == "script":
-        return True  # Se usa el código fuente de la etiqueta
+        return True
     if modo in ("deb", "rpm"):
         return _asset_para(info, modo) is not None
     return False
@@ -116,20 +101,19 @@ def _descargar(url, destino, al_progresar, digest=""):
             hecho += len(bloque)
             if total and al_progresar:
                 al_progresar(min(99, hecho * 100 // total))
-    # GitHub publica "sha256:<hex>" de cada archivo de la Release: si no coincide, se descarta
+    # GitHub publishes the SHA-256 of every release asset: reject the file if it doesn't match.
     if digest.startswith("sha256:") and sha.hexdigest() != digest.split(":", 1)[1].lower():
         os.remove(destino)
-        raise ValueError("La descarga no coincide con la huella SHA-256 publicada en GitHub.")
+        raise ValueError("The download does not match the SHA-256 checksum published on GitHub.")
 
 
 def preparar(info, modo, al_progresar=None):
-    """Descarga la actualización y devuelve el comando (lista) que la instala con pkexec."""
     carpeta = tempfile.mkdtemp(prefix="superinstall-actualizacion-")
 
     if modo in ("deb", "rpm"):
         asset = _asset_para(info, modo)
         if not asset:
-            raise RuntimeError("Esta versión no incluye un paquete para tu sistema.")
+            raise RuntimeError("This release does not include a package for your system.")
         archivo = os.path.join(carpeta, os.path.basename(asset["nombre"]))
         _descargar(asset["url"], archivo, al_progresar, asset["digest"])
         if modo == "deb":
@@ -146,23 +130,41 @@ def preparar(info, modo, al_progresar=None):
         os.makedirs(destino)
         with tarfile.open(archivo) as tar:
             if hasattr(tarfile, "data_filter"):
-                tar.extractall(destino, filter="data")  # Impide rutas peligrosas dentro del archivo
+                tar.extractall(destino, filter="data")
             else:
                 for miembro in tar.getmembers():
                     if miembro.name.startswith("/") or ".." in miembro.name.split("/"):
-                        raise ValueError("Archivo de actualización no válido.")
+                        raise ValueError("Invalid update archive.")
                 tar.extractall(destino)
         raiz = next((os.path.join(destino, d) for d in os.listdir(destino)
                      if os.path.isfile(os.path.join(destino, d, "install.sh"))), None)
         if not raiz:
-            raise RuntimeError("La versión descargada no contiene install.sh.")
+            raise RuntimeError("The downloaded release does not contain install.sh.")
         return ["pkexec", "sh", os.path.join(raiz, "install.sh")]
 
-    raise RuntimeError("Actualiza el código fuente con: git pull")
+    raise RuntimeError("Update the source code with: git pull")
+
+
+# Relaunch in its own systemd unit: if the app runs inside a service or a cgroup that is
+# killed when it exits, the new window would be killed too.
+def reiniciar():
+    comando = comando_reinicio()
+    if shutil.which("systemd-run"):
+        entorno = []
+        for var in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
+                    "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XAUTHORITY", "LANG", "LANGUAGE", "QT_QPA_PLATFORM"):
+            if os.environ.get(var):
+                entorno.append(f"--setenv={var}={os.environ[var]}")
+        r = subprocess.run(["systemd-run", "--user", "--quiet", "--collect",
+                            f"--unit=superinstall-reinicio-{os.getpid()}", *entorno, *comando],
+                           capture_output=True)
+        if r.returncode == 0:
+            return
+    subprocess.Popen(comando, start_new_session=True, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def comando_reinicio():
-    """Cómo volver a abrir SuperInstall tras actualizar."""
     lanzador = shutil.which("superinstall")
     if lanzador:
         return [lanzador]

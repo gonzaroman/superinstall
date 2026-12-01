@@ -67,5 +67,6 @@
     "btn_check_updates": "Buscar actualizaciones",
     "checking_updates": "Buscando…",
     "up_to_date": "✓ Estás al día",
-    "check_failed": "Sin conexión"
+    "check_failed": "Sin conexión",
+    "qt_missing": "SuperInstall necesita la librería Qt para Python.\n\nInstálala con:"
 }

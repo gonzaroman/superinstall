@@ -1,6 +1,6 @@
 # 📦 SuperInstall: The Universal Linux Installer
 
-[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](https://github.com/gonzaroman/superinstall/releases)
+[![Version](https://img.shields.io/badge/version-1.1.1-blue.svg)](https://github.com/gonzaroman/superinstall/releases)
 [![Platform](https://img.shields.io/badge/platform-Linux-orange.svg)](https://github.com/gonzaroman/superinstall)
 
 **SuperInstall** is an elegant all-in-one installer for Linux. Forget about different terminal commands for every format:
@@ -44,10 +44,10 @@ and on **old computers too**: it uses the Qt library shipped by your distributio
 
 ### Debian, Ubuntu, Linux Mint, Zorin OS, Pop!_OS…
 
-1. Download `superinstall_1.1.0_all.deb` from the [Releases](https://github.com/gonzaroman/superinstall/releases) page.
+1. Download `superinstall_1.1.1_all.deb` from the [Releases](https://github.com/gonzaroman/superinstall/releases) page.
 2. Install it (apt installs the dependencies automatically):
    ```bash
-   sudo apt install ./superinstall_1.1.0_all.deb
+   sudo apt install ./superinstall_1.1.1_all.deb
    ```
 
 ### Any other distribution (Fedora, openSUSE, Arch, Manjaro…)
@@ -66,7 +66,7 @@ The script installs the dependencies with your package manager and adds SuperIns
 SuperInstall checks GitHub Releases when it starts (in the background, nothing is sent but a request to the GitHub API).
 When a new version is out, a banner offers to **update with one click**: it downloads the new package, verifies its
 SHA-256 checksum against the one published by GitHub, and installs it. Installations made with `install.sh` are
-updated from the release source code. To disable the check: `SUPERINSTALL_SIN_ACTUALIZAR=1`.
+updated from the release source code. To disable the automatic check: `SUPERINSTALL_NO_UPDATE_CHECK=1`.
 
 > Version 1.0.x has no updater: install 1.1.0 manually once, and from then on you'll get updates automatically.
 
@@ -99,7 +99,9 @@ Every installation of 1.1.0 or later will then see the update banner.
 Screenshot mode, useful to review the UI without a display:
 
 ```bash
-QT_QPA_PLATFORM=offscreen SUPERINSTALL_CAPTURA=/tmp/ui.png SUPERINSTALL_VISTA=gestionar python3 main.py
+QT_QPA_PLATFORM=offscreen SUPERINSTALL_SCREENSHOT=/tmp/ui.png SUPERINSTALL_VIEW=manage python3 main.py
+# SUPERINSTALL_FILE=app.deb loads a package; SUPERINSTALL_DELAY=ms waits before the capture;
+# SUPERINSTALL_FAKE_VERSION=1.0.0 makes the app believe it is older (to test the update banner).
 ```
 
 ## 🤝 Contributing

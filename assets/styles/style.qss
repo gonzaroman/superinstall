@@ -1,12 +1,5 @@
-/* =======================================================
-   SuperInstall · tema "Midnight"
-   Paleta
-     fondo #101219 · lateral #14161f · superficie #181b25 / #1c202b
-     borde #252a37 / #2f3545
-     texto #e8ebf2 · secundario #8a92a6 · tenue #5d6578
-     acento #5b8cff · éxito #2fb67c · aviso #f0a43a · peligro #ef5350
-   La fuente es la del escritorio (no se fija aquí).
-   ======================================================= */
+/* SuperInstall "Midnight" theme. Accent #5b8cff · danger #ef5350 · success #2fb67c.
+   No font-family here: the app uses the desktop font. */
 
 QWidget {
     color: #e8ebf2;
@@ -18,7 +11,6 @@ QWidget#central_widget {
     border-radius: 14px;
 }
 
-/* ---------------- Barra de título ---------------- */
 QWidget#barra_titulo {
     background-color: transparent;
     border-bottom: 1px solid #1d212c;
@@ -48,7 +40,6 @@ QPushButton#btn_control_close:hover {
     color: #ffffff;
 }
 
-/* ---------------- Franja de actualización ---------------- */
 QFrame#barra_actualizacion {
     background-color: rgba(91, 140, 255, 0.12);
     border-bottom: 1px solid rgba(91, 140, 255, 0.25);
@@ -91,7 +82,6 @@ QPushButton#btn_act_cerrar {
 }
 QPushButton#btn_act_cerrar:hover { background-color: rgba(255, 255, 255, 0.08); color: #ffffff; }
 
-/* ---------------- Barra lateral ---------------- */
 QWidget#sidebar {
     background-color: #14161f;
     border-right: 1px solid #1d212c;
@@ -137,7 +127,6 @@ QPushButton#btn_buscar_act {
 QPushButton#btn_buscar_act:hover    { color: #a9c1ff; text-decoration: underline; }
 QPushButton#btn_buscar_act:disabled { color: #8a92a6; }
 
-/* ---------------- Vista Instalar ---------------- */
 QFrame#zona_drop {
     background-color: #161922;
     border: 2px dashed #2f3545;
@@ -194,7 +183,6 @@ QProgressBar::chunk {
     border-radius: 3px;
 }
 
-/* Botones de acción */
 QPushButton#btn_primario {
     background-color: #5b8cff;
     border: none;
@@ -233,7 +221,6 @@ QPushButton#btn_secundario:hover {
     color: #ffffff;
 }
 
-/* ---------------- Vista Mis aplicaciones ---------------- */
 QLabel#titulo_gestor {
     color: #ffffff;
     font-size: 20px;
@@ -296,7 +283,6 @@ QLabel#lbl_nombre_app {
     font-weight: 600;
 }
 
-/* Etiqueta de tipo, con un color para cada formato */
 QLabel#badge_tipo {
     border-radius: 6px;
     font-size: 10px;
@@ -353,7 +339,6 @@ QPushButton#btn_eliminar_app:hover {
     color: #ff7a77;
 }
 
-/* Barras de desplazamiento finas */
 QScrollBar:vertical {
     background: transparent;
     width: 8px;
@@ -368,7 +353,6 @@ QScrollBar::handle:vertical:hover { background: #3c4356; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 
-/* ---------------- Diálogos ---------------- */
 QMessageBox, QDialog {
     background-color: #181b25;
 }

@@ -1,24 +1,26 @@
-# 📦 SuperInstall: The Universal Linux Installer
+# 📦 SuperInstall — Universal App Installer for Linux (.deb, .rpm, AppImage, Flatpak, Snap)
 
 [![Version](https://img.shields.io/badge/version-1.1.1-blue.svg)](https://github.com/gonzaroman/superinstall/releases)
 [![Platform](https://img.shields.io/badge/platform-Linux-orange.svg)](https://github.com/gonzaroman/superinstall)
 
-**SuperInstall** is an elegant all-in-one installer for Linux. Forget about different terminal commands for every format:
-just drag, drop and install — or remove — `.deb`, `.rpm`, AppImage, Flatpak and Snap apps from a single window.
+**SuperInstall** is a free, open-source graphical package installer for Linux. Forget about different terminal
+commands for every format (`dpkg -i`, `rpm -i`, `chmod +x`, `flatpak install`, `snap install`…): just drag, drop and
+install — or uninstall — `.deb`, `.rpm`, AppImage, Flatpak and Snap apps from a single window. A lightweight,
+distro-independent alternative to GDebi and the software center for packages you download from the web.
 
 It works on **any Linux distribution** (Ubuntu, Debian, Linux Mint, Zorin OS, Pop!_OS, Fedora, openSUSE, Arch, Manjaro…)
 and on **old computers too**: it uses the Qt library shipped by your distribution, so it runs even on CPUs without SSE4.2
 (Core 2 Duo and similar).
 
 ## 📸 Screenshots
-<img width="2871" height="1800" alt="escritorioSuperinstall" src="https://github.com/user-attachments/assets/93a90b30-ee12-4a85-a5ad-c935fdc3b3a6" />
+<img width="2871" height="1800" alt="SuperInstall universal Linux app installer on the desktop" src="https://github.com/user-attachments/assets/93a90b30-ee12-4a85-a5ad-c935fdc3b3a6" />
 
-#VIDEO
+### Video
 <div > <video src="https://github.com/user-attachments/assets/13802edf-6b58-4d89-a6b5-b5d572f4d3b9" controls="controls"></video></div>
 
 | Install Screen | App Management - uninstall |
 | :---: | :---: |
-| <img width="600"  alt="image" src="https://github.com/user-attachments/assets/86b53cfd-249d-4835-a2a8-348003ceab82" /> | <img width="400"  alt="image" src="https://github.com/user-attachments/assets/615648b2-5c7f-4d1f-85a9-a21f682192ec" />|
+| <img width="600"  alt="SuperInstall installing a .deb package on Linux" src="https://github.com/user-attachments/assets/86b53cfd-249d-4835-a2a8-348003ceab82" /> | <img width="400"  alt="SuperInstall list of installed Linux apps with uninstall button" src="https://github.com/user-attachments/assets/615648b2-5c7f-4d1f-85a9-a21f682192ec" />|
 | *Midnight UI Design* | *List and Uninstall Apps* |
 
 ---
@@ -69,6 +71,22 @@ SHA-256 checksum against the one published by GitHub, and installs it. Installat
 updated from the release source code. To disable the automatic check: `SUPERINSTALL_NO_UPDATE_CHECK=1`.
 
 > Version 1.0.x has no updater: install 1.1.0 manually once, and from then on you'll get updates automatically.
+
+## ❓ FAQ
+
+**How do I install a .deb file on Ubuntu, Linux Mint or Zorin OS without the terminal?**
+Open it with SuperInstall (double-click, drag & drop or right-click → *Open with SuperInstall*) and press *Install Now*.
+
+**How do I install an .rpm file on Fedora or openSUSE?**
+The same way: SuperInstall uses `dnf` or `zypper` under the hood and installs the dependencies too.
+
+**How do I install an AppImage and add it to the applications menu?**
+Drop the AppImage on SuperInstall: it copies it to `~/Applications`, makes it executable and creates the menu entry
+(it even works without FUSE 2).
+
+**How do I uninstall an app on Linux?**
+Go to *Manage*, search for it and press *Remove*. System packages are checked first, so you can't break your
+desktop by accident.
 
 ## 🛠️ Requirements
 

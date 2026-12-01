@@ -2,20 +2,18 @@ import os
 
 from utils.qt import QFrame, QHBoxLayout, QVBoxLayout, QLabel, QPushButton, Qt, QSize, QPixmap, QIcon
 
-# Texto de la etiqueta de cada tipo de app
 ETIQUETAS_TIPO = {
     "flatpak": "Flatpak",
     "snap": "Snap",
     "appimage": "AppImage",
     "local": "Local",
-    "system": "Sistema",
+    "system": "System",
     "deb": ".deb",
     "rpm": ".rpm",
 }
 
 
 def cargar_icono(icono_ref, tam=40):
-    """QPixmap del icono: ruta absoluta, o nombre del tema de iconos del escritorio."""
     icono_str = str(icono_ref) if icono_ref else ""
     pixmap = None
     if os.path.isabs(icono_str) and os.path.exists(icono_str):
@@ -34,8 +32,6 @@ def cargar_icono(icono_ref, tam=40):
 
 
 class WidgetAppInstalada(QFrame):
-    """Fila de la lista de apps: icono · nombre + etiqueta de tipo · botón Eliminar."""
-
     def __init__(self, nombre, ruta_desktop, icono_ref, callback_borrar, lang, tipo_app, descripcion=""):
         super().__init__()
         self.tipo_app = tipo_app
@@ -46,7 +42,6 @@ class WidgetAppInstalada(QFrame):
         fila.setContentsMargins(14, 8, 14, 8)
         fila.setSpacing(14)
 
-        # 1. Icono
         self.lbl_icono = QLabel()
         self.lbl_icono.setObjectName("lbl_icono_app")
         self.lbl_icono.setFixedSize(40, 40)
@@ -58,7 +53,6 @@ class WidgetAppInstalada(QFrame):
             self.lbl_icono.setText("📦")
         fila.addWidget(self.lbl_icono)
 
-        # 2. Nombre y etiqueta de tipo
         textos = QVBoxLayout()
         textos.setSpacing(3)
         textos.setAlignment(Qt.AlignmentFlag.AlignVCenter)
@@ -75,23 +69,21 @@ class WidgetAppInstalada(QFrame):
         textos.addWidget(self.lbl_badge, alignment=Qt.AlignmentFlag.AlignLeft)
         fila.addLayout(textos, 1)
 
-        # 3. Botón Eliminar (discreto; rojo solo al pasar el ratón)
         self.ref = ruta_desktop
-        self.texto_boton = lang.get("btn_delete", "Eliminar")
-        self.texto_ocupado = lang.get("btn_deleting", "Eliminando…")
-        self.texto_eliminada = lang.get("btn_deleted", "Eliminada")
+        self.texto_boton = lang.get("btn_delete", "Remove")
+        self.texto_ocupado = lang.get("btn_deleting", "Removing…")
+        self.texto_eliminada = lang.get("btn_deleted", "Removed")
         self.btn_eliminar = QPushButton(self.texto_boton)
         self.btn_eliminar.setObjectName("btn_eliminar_app")
         self.btn_eliminar.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_eliminar.setFixedHeight(30)
         self.btn_eliminar.setMinimumWidth(96)
-        # Sin foco de teclado: si no, al desactivarlo Qt mueve el foco y la lista salta al final
+        # No keyboard focus: when the button gets disabled Qt would move focus and scroll the list to the end.
         self.btn_eliminar.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_eliminar.clicked.connect(lambda: callback_borrar(nombre, ruta_desktop, tipo_app))
         fila.addWidget(self.btn_eliminar)
 
     def marcar_eliminada(self):
-        """Desinstalación terminada: la fila se queda en su sitio, sin botón activo."""
         self.btn_eliminar.setEnabled(False)
         self.btn_eliminar.setText(self.texto_eliminada)
         self.setProperty("eliminando", False)
@@ -100,7 +92,6 @@ class WidgetAppInstalada(QFrame):
         self.style().polish(self)
 
     def marcar_eliminando(self, activo):
-        """Mientras se desinstala: botón desactivado con el texto 'Eliminando…'."""
         self.btn_eliminar.setText(self.texto_ocupado if activo else self.texto_boton)
         self.setProperty("eliminando", activo)
         self.style().unpolish(self)

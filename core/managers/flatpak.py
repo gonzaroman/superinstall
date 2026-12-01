@@ -8,7 +8,6 @@ class FlatpakManager(BaseManager):
         super().__init__(comunicador, lang)
 
     def obtener_datos(self, ruta_archivo):
-        """Extrae el nombre legible y el peso, usando traducciones."""
         base = os.path.basename(ruta_archivo).replace(".flatpakref", "").replace(".flatpak", "")
         partes = base.split('.')
         
@@ -21,14 +20,12 @@ class FlatpakManager(BaseManager):
         
         peso = self.obtener_tamano_archivo(ruta_archivo)
         
-        # TRADUCCIONES: Usamos llaves del JSON
         txt_tipo = self.lang.get("type_flatpak", "Flatpak App")
         txt_estado = self.lang.get("ready_to_install", "ready to install")
 
         return nombre.capitalize(), f"{txt_tipo} • {peso} • {txt_estado}"
 
     def obtener_id_desde_archivo(self, ruta_archivo):
-        """Extrae el ID real (io.github.X) de .flatpakref o binarios .flatpak."""
         if ruta_archivo.endswith(".flatpakref"):
             try:
                 with open(ruta_archivo, 'r') as f:
@@ -50,40 +47,32 @@ class FlatpakManager(BaseManager):
         return None
 
     def esta_instalado(self, ruta_archivo):
-        """Detecta si la app ya existe en el sistema."""
         app_id = self.obtener_id_desde_archivo(ruta_archivo)
         if not app_id:
             app_id = os.path.basename(ruta_archivo).split('.')[0]
         
         try:
-            # Sin --system/--user: lo busca en ambas instalaciones
             res = subprocess.run(["flatpak", "info", app_id], capture_output=True)
             return res.returncode == 0
         except: return False
         
 
     def instalar(self, ruta_archivo):
-        """Instala el paquete capturando el progreso real."""
         comando = ["pkexec", "flatpak", "install", "--system", "-y", "--noninteractive", "--or-update",
                    os.path.abspath(ruta_archivo)]
         patron_progreso = r"(\d+)%"
         
         exito = self.ejecutar_comando_con_progreso(comando, patron_progreso)
         
-        # Si falla pero ya existe, lo damos por bueno
         if not exito and self.esta_instalado(ruta_archivo):
             exito = True 
 
         self.emitir_resultado(exito)
 
     def buscar_icono(self, ruta_archivo):
-        """Busca el icono antes de instalar. Flatpak no lo permite fácilmente sin instalar,
-        así que enviamos un icono genérico o vacío."""
-        # Podrías poner una ruta a un logo de flatpak aquí si lo tienes
         self.comunicador.icono_listo.emit("")
     
     def listar_instalados(self):
-        """Lista apps instaladas y busca sus iconos de forma inteligente."""
         apps = []
         bases = [
             os.path.expanduser("~/.local/share/flatpak/exports/share/icons/hicolor"),
@@ -113,7 +102,6 @@ class FlatpakManager(BaseManager):
         return apps
 
     def _buscar_icono_sistema(self, app_id, bases, tamanos):
-        """Método privado para no repetir la lógica del buscador de iconos."""
         for base in bases:
             for tam in tamanos:
                 carpeta = os.path.join(base, tam)
@@ -125,7 +113,6 @@ class FlatpakManager(BaseManager):
         return "preferences-desktop-apps"
 
     def desinstalar(self, app_id):
-        """Desinstala la aplicación (flatpak pide la contraseña con su propio diálogo si es de sistema)."""
         self.motivo = "delete_error"
         try:
             comando = ["flatpak", "uninstall", "-y", "--noninteractive", app_id]

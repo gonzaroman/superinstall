@@ -2,8 +2,7 @@
 set -e
 
 if [ "$1" = "configure" ]; then
-    # Las versiones 1.0.x creaban un entorno virtual con PySide6 de pip (unos 700 MB)
-    # que además no funciona en procesadores sin SSE4.2. Ya no se usa: lo borramos.
+    # 1.0.x created a ~700 MB virtualenv with PySide6 from pip, which crashes on CPUs without SSE4.2.
     rm -rf /usr/share/superinstall/venv
 
     if command -v update-desktop-database >/dev/null 2>&1; then

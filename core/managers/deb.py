@@ -7,8 +7,6 @@ from core import registro
 
 
 class DebManager(BaseManager):
-    """Paquetes .deb (Debian, Ubuntu, Mint, Zorin, Pop!_OS…) mediante apt-get."""
-
     def _campos(self, ruta_archivo, *campos):
         salida = subprocess.check_output(["dpkg-deb", "-f", ruta_archivo, *campos], text=True, timeout=15)
         datos = {}
@@ -18,15 +16,14 @@ class DebManager(BaseManager):
                 datos[clave] = valor.strip()
         return datos
 
+    # Two fields on purpose: with a single field dpkg-deb prints the bare value, without "Package: ".
     def nombre_paquete(self, ruta_archivo):
         try:
-            # Se piden dos campos: con uno solo, dpkg-deb devuelve el valor sin "Package: "
             return self._campos(ruta_archivo, "Package", "Version").get("Package")
         except Exception:
             return None
 
     def obtener_datos(self, ruta_archivo):
-        """Nombre, versión y peso del .deb."""
         peso = self.obtener_tamano_archivo(ruta_archivo)
         txt_tipo = self.lang.get("type_debian", "Debian Package")
         try:
@@ -40,7 +37,6 @@ class DebManager(BaseManager):
             return txt_tipo, f"{txt_err} • {peso}"
 
     def buscar_icono(self, ruta_deb):
-        """Extrae el icono más grande que encuentre dentro del .deb."""
         self.icono_extraido = None
         try:
             listado = subprocess.run(["dpkg-deb", "-c", ruta_deb], capture_output=True, text=True, timeout=20).stdout
@@ -61,7 +57,6 @@ class DebManager(BaseManager):
             elegido = candidatas[0]
             destino = os.path.join(carpeta_temporal("icono-deb"), "icon" + os.path.splitext(elegido)[1])
 
-            # Extraemos ese único archivo leyendo el tar interno en streaming
             proc = subprocess.Popen(["dpkg-deb", "--fsys-tarfile", ruta_deb], stdout=subprocess.PIPE)
             try:
                 with tarfile.open(fileobj=proc.stdout, mode="r|*") as tar:
@@ -76,37 +71,30 @@ class DebManager(BaseManager):
                 proc.kill()
                 proc.wait()
         except Exception as e:
-            print(f"Error extrayendo icono DEB: {e}")
+            print(f"Error extracting .deb icon: {e}")
 
     def instalar(self, ruta_archivo):
-        """apt-get resuelve e instala las dependencias que falten."""
         comando = ["pkexec", "apt-get", "install", "-y", "-o", "Dpkg::Progress-Fancy=1",
                    os.path.abspath(ruta_archivo)]
         exito = self.ejecutar_comando_con_progreso(comando, r"Progress: \[ *(\d+)%\]")
         if exito:
-            # Lo apuntamos para poder verlo y quitarlo aunque no tenga entrada en el menú
             try:
                 registro.registrar("deb", self.nombre_paquete(ruta_archivo), getattr(self, "icono_extraido", None))
             except OSError as e:
-                print(f"No se pudo registrar el paquete: {e}")
+                print(f"Could not record the package: {e}")
         self.emitir_resultado(exito)
 
-    # --- Desinstalación (desde el gestor de apps) ---
 
     @staticmethod
     def paquete_de_archivo(ruta):
-        """Paquete dueño de un archivo instalado (p. ej. un .desktop), o None."""
         res = subprocess.run(["dpkg-query", "-S", ruta], capture_output=True, text=True)
         if res.returncode != 0 or ":" not in res.stdout:
             return None
-        # Formato: "paquete[:arq]: /ruta"
         return res.stdout.split(": ", 1)[0].split(",")[0].strip()
 
+    # Simulates the removal and refuses essential packages or removals that take other packages
+    # with them (e.g. removing Files would remove part of the desktop).
     def comprobar_desinstalacion(self, paquete):
-        """
-        Simula la desinstalación. Devuelve (permitido, clave_mensaje, paquetes_afectados).
-        Impide quitar paquetes esenciales o que arrastren a otros (p. ej. el escritorio).
-        """
         info = subprocess.run(["dpkg-query", "-W", "-f", "${Essential} ${Priority}", paquete],
                               capture_output=True, text=True).stdout.split()
         if info and (info[0] == "yes" or (len(info) > 1 and info[1] in ("required", "important"))):
@@ -120,7 +108,6 @@ class DebManager(BaseManager):
         return True, "", afectados
 
     def desinstalar(self, ruta_desktop):
-        """Quita el paquete dueño del .desktop, solo si es seguro hacerlo."""
         self.motivo = "delete_error"
         self.afectados = []
         paquete = self.paquete_de_archivo(ruta_desktop)
@@ -130,7 +117,6 @@ class DebManager(BaseManager):
         return self.desinstalar_paquete(paquete)
 
     def desinstalar_paquete(self, paquete):
-        """Quita un paquete por su nombre, solo si es seguro hacerlo."""
         self.motivo = "delete_error"
         self.afectados = []
         permitido, motivo, afectados = self.comprobar_desinstalacion(paquete)

@@ -7,13 +7,12 @@ from .base import BaseManager, carpeta_temporal
 
 
 def _nombre_desde_archivo(ruta_archivo):
-    """'Obsidian-1.5.3.AppImage' -> 'Obsidian'"""
     base = re.sub(r"\.appimage$", "", os.path.basename(ruta_archivo), flags=re.IGNORECASE)
     return re.split(r"[-_ ]", base)[0].capitalize() or "App"
 
 
+# Classic AppImages need libfuse.so.2, missing by default on many recent distros.
 def _hay_fuse2():
-    """Las AppImage clásicas necesitan libfuse.so.2, ausente por defecto en muchas distros nuevas."""
     try:
         salida = subprocess.run(["ldconfig", "-p"], capture_output=True, text=True).stdout
         if "libfuse.so.2" in salida:
@@ -38,7 +37,6 @@ class AppImageManager(BaseManager):
         return _nombre_desde_archivo(ruta_archivo), f"{txt_tipo} • {peso} • {txt_estado}"
 
     def buscar_icono(self, ruta_appimage):
-        """Extrae el icono de la AppImage (primero lo rápido, luego todo si hace falta)."""
         self.ruta_icono_extraido = ""
         ruta_temp = carpeta_temporal("appdir")
         shutil.rmtree(ruta_temp, ignore_errors=True)
@@ -72,14 +70,14 @@ class AppImageManager(BaseManager):
 
         if icono:
             try:
-                icono = os.path.realpath(icono)  # .DirIcon suele ser un enlace simbólico
+                icono = os.path.realpath(icono)
                 ext = os.path.splitext(icono)[1] or ".png"
                 ruta_preview = os.path.join(carpeta_temporal("icono-appimage"), "icon" + ext)
                 shutil.copy2(icono, ruta_preview)
                 self.ruta_icono_extraido = ruta_preview
                 self.comunicador.icono_listo.emit(ruta_preview)
             except Exception as e:
-                print(f"Error copiando icono AppImage: {e}")
+                print(f"Error copying AppImage icon: {e}")
 
     def _buscar_mejor_icono(self, root_extract):
         prioritarias = [".DirIcon", "usr/share/icons/hicolor/256x256/apps",
@@ -118,7 +116,6 @@ class AppImageManager(BaseManager):
         return max(candidatos)[1] if candidatos else None
 
     def instalar(self, ruta_archivo):
-        """Copia a ~/Applications y crea su acceso en el menú (sin permisos de administrador)."""
         dest_bin = os.path.expanduser("~/Applications")
         dest_apps = os.path.expanduser("~/.local/share/applications")
         dest_icons = os.path.expanduser("~/.local/share/icons")
@@ -141,7 +138,7 @@ class AppImageManager(BaseManager):
                 ruta_icon_final = os.path.join(dest_icons, nombre_limpio + os.path.splitext(self.ruta_icono_extraido)[1])
                 shutil.copy2(self.ruta_icono_extraido, ruta_icon_final)
 
-            # Sin FUSE 2 la AppImage no arranca: la lanzamos en modo "extraer y ejecutar"
+            # Without FUSE 2 the AppImage would not start: run it in extract-and-run mode instead.
             exec_line = f'"{ruta_ejecutable}"' if _hay_fuse2() else f'env APPIMAGE_EXTRACT_AND_RUN=1 "{ruta_ejecutable}"'
             ruta_desktop = os.path.join(dest_apps, f"appimage-{nombre_limpio}.desktop")
             with open(ruta_desktop, "w") as f:
@@ -157,12 +154,11 @@ class AppImageManager(BaseManager):
             self.comunicador.progreso_actualizado.emit(100)
             self.emitir_resultado(True)
         except Exception as e:
-            print(f"Error instalando AppImage: {e}")
+            print(f"Error installing AppImage: {e}")
             self.emitir_resultado(False)
 
     @staticmethod
     def es_appimage_de_usuario(ruta_desktop):
-        """¿Este .desktop lanza una AppImage de ~/Applications?"""
         try:
             with open(ruta_desktop, errors="ignore") as f:
                 contenido = f.read()
@@ -173,7 +169,6 @@ class AppImageManager(BaseManager):
             and os.path.expanduser("~/Applications") in contenido)
 
     def desinstalar(self, ruta_desktop):
-        """Borra la AppImage, su icono y su acceso (solo archivos del usuario)."""
         self.motivo = "delete_error"
         try:
             binario, icono = "", ""
@@ -195,7 +190,7 @@ class AppImageManager(BaseManager):
                 os.remove(ruta_desktop)
             return True
         except Exception as e:
-            print(f"Error desinstalando AppImage: {e}")
+            print(f"Error removing AppImage: {e}")
             return False
 
     def esta_instalado(self, ruta_archivo):

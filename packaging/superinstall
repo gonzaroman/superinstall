@@ -1,8 +1,7 @@
 #!/bin/sh
-# Lanzador de SuperInstall. Busca la app junto a este script:
+# SuperInstall launcher. Finds the app next to this script:
 #   /usr/bin/superinstall        -> /usr/share/superinstall
 #   /usr/local/bin/superinstall  -> /usr/local/share/superinstall
-#   ~/.local/bin/superinstall    -> ~/.local/share/superinstall
 PREFIJO=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 APP="$PREFIJO/share/superinstall/main.py"
 [ -f "$APP" ] || APP=/usr/share/superinstall/main.py

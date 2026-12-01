@@ -17,33 +17,21 @@ class SnapManager(BaseManager):
         return nombre.capitalize(), f"{txt_tipo} • {peso} • {txt_estado}"
 
     def esta_instalado(self, app_id):
-        """Verifica si el snap está en la lista de instalados."""
         try:
             res = subprocess.run(["snap", "list", app_id], capture_output=True)
             return res.returncode == 0
         except: return False
 
     def instalar(self, ruta_archivo):
-        """
-        Instala un paquete Snap local capturando el progreso en tiempo real.
-        """
-        # 1. Comando como lista de argumentos (sin shell); pkexec pide la contraseña
         comando = ["pkexec", "snap", "install", "--dangerous", os.path.abspath(ruta_archivo)]
         
-        # 2. Definimos el patrón para buscar el porcentaje (ejemplo: "Mounting snap 15%")
         patron_snap = r"(\d+)%"
         
-        # 3. Llamamos al método del padre que ya tiene toda la lógica de lectura
-        # NOTA: No hace falta crear un Thread aquí porque main_window ya lo lanza en uno
         exito = self.ejecutar_comando_con_progreso(comando, patron_snap)
         
-        # 4. Emitimos el resultado final
         self.emitir_resultado(exito)
 
     def buscar_icono(self, ruta_archivo):
-        """Si es un archivo .snap externo, usamos el logo de Snap."""
-        # Puedes descargar un logo de snap y ponerlo en assets/snap_logo.png
-        # Por ahora, enviamos vacío para que use el cohete o un icono por defecto
         self.comunicador.icono_listo.emit("")
 
     def listar_instalados(self):
@@ -59,17 +47,13 @@ class SnapManager(BaseManager):
                     if not parts: continue
                     snap_id = parts[0]
                     
-                    # Runtimes y piezas internas de snap: no son apps del usuario
                     if (snap_id in ("bare", "snapd", "gtk-common-themes", "firmware-updater")
                             or snap_id.startswith(("core", "gnome-", "kde-frameworks", "mesa-"))):
                         continue
 
-                    # BUSCADOR DE ICONOS MEJORADO
                     ruta_icono_final = "preferences-desktop-apps"
                     encontrado = False
 
-                    # OPCIÓN 1: La ruta interna del snap (Suele ser la más fiable)
-                    # /snap/nombre-app/current/meta/gui/icon.png
                     posibles_internos = [
                         f"/snap/{snap_id}/current/meta/gui/icon.png",
                         f"/snap/{snap_id}/current/meta/gui/icon.svg"
@@ -80,7 +64,6 @@ class SnapManager(BaseManager):
                             encontrado = True
                             break
 
-                    # OPCIÓN 2: Buscar en la carpeta de iconos de snapd
                     if not encontrado and os.path.exists(ruta_iconos_sistema):
                         for f in os.listdir(ruta_iconos_sistema):
                             if f.startswith(snap_id) and (f.endswith(".png") or f.endswith(".svg")):
@@ -94,14 +77,13 @@ class SnapManager(BaseManager):
                         "icono": ruta_icono_final
                     })
         except Exception as e:
-            print(f"Error en motor Snap: {e}")
+            print(f"Snap error: {e}")
         return apps
 
     def desinstalar(self, app_id):
         self.motivo = "delete_error"
         try:
-            print(f"Iniciando comando: pkexec snap remove {app_id}")
-            # Añadimos capture_output=True y text=True para leer el error real
+            print(f"Running: pkexec snap remove {app_id}")
             res = subprocess.run(
                 ["pkexec", "snap", "remove", app_id], 
                 capture_output=True, 
@@ -109,12 +91,11 @@ class SnapManager(BaseManager):
             )
             
             if res.returncode == 0:
-                print(f"Snap {app_id} eliminado correctamente.")
+                print(f"Snap {app_id} removed.")
                 return True
             else:
-                # Esto nos dirá en la terminal por qué no se borró
-                print(f"Error al eliminar Snap: {res.stderr}")
+                print(f"Error removing Snap: {res.stderr}")
                 return False
         except Exception as e:
-            print(f"Excepción en SnapManager: {e}")
+            print(f"SnapManager exception: {e}")
             return False

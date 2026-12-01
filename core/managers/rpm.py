@@ -7,8 +7,6 @@ from core import registro
 
 
 class RpmManager(BaseManager):
-    """Paquetes .rpm (Fedora, openSUSE, RHEL, AlmaLinux…) mediante dnf o zypper."""
-
     @staticmethod
     def _gestor():
         if shutil.which("dnf"):
@@ -41,7 +39,6 @@ class RpmManager(BaseManager):
             return txt_tipo, f"{txt_err} • {peso}"
 
     def buscar_icono(self, ruta_archivo):
-        # Extraer iconos de un .rpm exige rpm2cpio + cpio; usamos el icono por defecto.
         self.comunicador.icono_listo.emit("")
 
     def instalar(self, ruta_archivo):
@@ -54,17 +51,15 @@ class RpmManager(BaseManager):
         else:
             self.emitir_resultado(False)
             return
-        # dnf/zypper no muestran porcentajes fiables fuera de una terminal:
-        # la interfaz enseña una barra "ocupada" hasta que termina.
+        # dnf/zypper print no reliable percentage outside a terminal: the UI shows a busy bar.
         exito = self.ejecutar_comando_con_progreso(comando)
         if exito:
             try:
                 registro.registrar("rpm", self.nombre_paquete(ruta_archivo))
             except OSError as e:
-                print(f"No se pudo registrar el paquete: {e}")
+                print(f"Could not record the package: {e}")
         self.emitir_resultado(exito)
 
-    # --- Desinstalación (desde el gestor de apps) ---
 
     @staticmethod
     def paquete_de_archivo(ruta):
@@ -81,11 +76,10 @@ class RpmManager(BaseManager):
         return self.desinstalar_paquete(paquete)
 
     def desinstalar_paquete(self, paquete):
-        """Quita un paquete por su nombre, solo si es seguro hacerlo."""
         self.motivo = "delete_error"
         self.afectados = []
-        # rpm -e --test falla si otros paquetes dependen de éste: así no rompemos el sistema
         prueba = subprocess.run(["rpm", "-e", "--test", paquete], capture_output=True, text=True)
+        # rpm -e --test fails if other packages depend on this one.
         if prueba.returncode != 0:
             self.motivo = "delete_blocked_deps"
             self.afectados = [l.split()[-1] for l in prueba.stderr.splitlines() if "needed by" in l] or [paquete]

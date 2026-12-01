@@ -2,288 +2,371 @@ import os
 import threading
 import subprocess
 
-import sys
-
-from PySide6.QtWidgets import (QMainWindow, QVBoxLayout, QWidget, QLabel, 
-                             QPushButton, QFileDialog, QHBoxLayout, 
-                             QMessageBox, QProgressBar, QScrollArea, QLineEdit, 
-                             QStackedWidget, QToolButton)
-from PySide6.QtCore import Qt, QTimer, QSize, QPoint
-from PySide6.QtGui import QPixmap, QIcon, QColor
+from utils.qt import (QMainWindow, QVBoxLayout, QWidget, QFrame, QLabel, QPushButton, QFileDialog,
+                      QHBoxLayout, QMessageBox, QProgressBar, QScrollArea, QLineEdit,
+                      QStackedWidget, QToolButton, Qt, QTimer, QSize, QPixmap, QIcon, QObject,
+                      Signal, posicion_global, QDesktopServices, QUrl)
 
 from utils.system_check import SystemChecker
 from utils.signals import Comunicador
 from gui.widgets import WidgetAppInstalada
 from core.managers.deb import DebManager
+from core.managers.rpm import RpmManager
 from core.managers.appimage import AppImageManager
 from core.managers.flatpak import FlatpakManager
 from core.managers.snap import SnapManager
-from utils.helpers import cargar_traducciones
+from utils.helpers import cargar_traducciones, leer_version
+from core import registro, actualizador
 
-# Detectamos la ruta base absoluta del archivo actual
+# Ruta base absoluta del archivo actual
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+# Formatos admitidos: extensión -> nombre del motor
+FORMATOS = {
+    ".deb": "deb",
+    ".rpm": "rpm",
+    ".appimage": "appimage",
+    ".flatpakref": "flatpak",
+    ".flatpak": "flatpak",
+    ".snap": "snap",
+}
+
+
 def get_asset_path(relative_path):
-    """
-    Convierte una ruta relativa (ej: 'assets/styles/style.qss') 
-    en una absoluta que funciona en Linux instalado.
-    """
-    # Si este archivo está en 'gui/', subimos un nivel para ir a la raíz
-    # SI TU ARCHIVO ESTÁ EN LA RAÍZ, BORRA EL '..' DE ABAJO
-    project_root = os.path.join(BASE_DIR, "..") 
-    
-    path = os.path.join(project_root, relative_path)
-    return os.path.normpath(path) # Limpia la ruta
+    """Ruta absoluta a un recurso (funciona en desarrollo y una vez instalado)."""
+    return os.path.normpath(os.path.join(BASE_DIR, "..", relative_path))
+
+
+class _AvisosGestor(QObject):
+    """Resultado de una desinstalación hecha en segundo plano: (éxito, clave_motivo, afectados)."""
+    desinstalacion_terminada = Signal(bool, str, str)
+
+
+class _AvisosActualizacion(QObject):
+    """Avisos del actualizador, que trabaja en hilos."""
+    encontrada = Signal(object)      # dict con los datos de la nueva versión
+    sin_novedades = Signal(str)      # 'al_dia' o 'error' (solo en la comprobación manual)
+    progreso = Signal(int)           # % de descarga
+    instalando = Signal()
+    terminada = Signal(bool, str)    # (éxito, mensaje de error)
+
 
 class InstaladorPro(QMainWindow):
     def __init__(self):
         super().__init__()
-        
-        # 1. CONFIGURACIÓN DE VENTANA "PREMIUM" (Sin bordes)
-        self.setWindowFlags(Qt.FramelessWindowHint) 
-        self.setAttribute(Qt.WA_TranslucentBackground)
-        
-        # Variables para el movimiento de la ventana
-        self.click_pos = None 
 
-        # 2. CARGA DE IDIOMA Y DATOS
+        # 1. VENTANA "PREMIUM" (sin bordes, fondo translúcido)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.click_pos = None
+
+        # 2. IDIOMA Y DATOS
         self.lang = cargar_traducciones()
         self.setWindowTitle(self.lang.get("window_title", "SuperInstall"))
         self.resize(950, 650)
         self.setMinimumSize(850, 550)
         self.setAcceptDrops(True)
         self.instalando = False
-        
+        self.modo_boton = "instalar"  # "instalar" o "activar"
+        self.motor_pendiente = ""
+
         # 3. MANAGERS
         self.comunicador = Comunicador()
-        self.mgr_deb = DebManager(self.comunicador, self.lang)
-        self.mgr_appimage = AppImageManager(self.comunicador, self.lang)
-        self.mgr_flatpak = FlatpakManager(self.comunicador, self.lang)
-        self.mgr_snap = SnapManager(self.comunicador, self.lang)
-        
-        # 4. SEÑALES
+        self.managers = {
+            "deb": DebManager(self.comunicador, self.lang),
+            "rpm": RpmManager(self.comunicador, self.lang),
+            "appimage": AppImageManager(self.comunicador, self.lang),
+            "flatpak": FlatpakManager(self.comunicador, self.lang),
+            "snap": SnapManager(self.comunicador, self.lang),
+        }
+        self.avisos_gestor = _AvisosGestor()
+
+        # 4. SEÑALES (los managers trabajan en hilos; Qt entrega estas señales en el hilo de la UI)
         self.comunicador.icono_listo.connect(self.actualizar_icono_visual)
         self.comunicador.progreso_actualizado.connect(self.actualizar_progreso)
         self.comunicador.instalacion_completada.connect(self.mostrar_resultado)
+        self.comunicador.soporte_activado.connect(self.soporte_activado)
+        self.avisos_gestor.desinstalacion_terminada.connect(self.resultado_desinstalacion)
 
-        # 5. CONSTRUCCIÓN DE LA UI
+        self.avisos_act = _AvisosActualizacion()
+        self.avisos_act.encontrada.connect(self.mostrar_actualizacion)
+        self.avisos_act.sin_novedades.connect(self.resultado_busqueda_manual)
+        self.avisos_act.progreso.connect(self.progreso_actualizacion)
+        self.avisos_act.instalando.connect(self.instalando_actualizacion)
+        self.avisos_act.terminada.connect(self.actualizacion_terminada)
+        self.info_actualizacion = None
+        self.desinstalando = False
+        self.fila_eliminando = None
+
+        # 5. UI
         self.setup_ui_base()
         self.cargar_estilos()
-        
-        # Estado inicial
+
+        # 6. ¿Hay una versión nueva en GitHub? (en segundo plano: no retrasa el arranque)
+        threading.Thread(target=self.comprobar_actualizacion, daemon=True).start()
+
         self.ruta_archivo = ""
         self.manager_actual = None
 
+    # ------------------------------------------------------------------ UI base
+
     def setup_ui_base(self):
-        """Estructura: [Barra Título] -> [Cuerpo (Sidebar + Contenido)]"""
+        """Estructura: [Barra de título] -> [Cuerpo (barra lateral + contenido)]"""
         self.central_widget = QWidget()
         self.central_widget.setObjectName("central_widget")
         self.setCentralWidget(self.central_widget)
-        
-        # Layout Raíz (Vertical)
+
         self.layout_raiz = QVBoxLayout(self.central_widget)
         self.layout_raiz.setContentsMargins(0, 0, 0, 0)
         self.layout_raiz.setSpacing(0)
 
-        # --- 1. BARRA DE TÍTULO CUSTOM ---
+        # --- 1. BARRA DE TÍTULO PROPIA ---
         self.barra_titulo = QWidget()
         self.barra_titulo.setObjectName("barra_titulo")
-        self.barra_titulo.setFixedHeight(40) # Un poco más alta para que sea cómoda
-        
+        self.barra_titulo.setFixedHeight(44)
         ly_title = QHBoxLayout(self.barra_titulo)
-        ly_title.setContentsMargins(15, 0, 10, 0)
-        
-        self.lbl_app_icon = QLabel("📦") # Icono pequeño en la barra
-        self.lbl_app_icon.setStyleSheet("font-size: 16px; margin-right: 5px;")
-        
-        self.lbl_title_text = QLabel(f" {self.lang.get('window_title', 'v1.0')}")
+        ly_title.setContentsMargins(16, 0, 10, 0)
+        ly_title.setSpacing(8)
+
+        self.lbl_app_icon = QLabel()
+        self.lbl_app_icon.setPixmap(QIcon(get_asset_path("assets/icons/app.png")).pixmap(QSize(20, 20)))
+        self.lbl_title_text = QLabel(self.lang.get("window_title", "SuperInstall"))
         self.lbl_title_text.setObjectName("titulo_ventana")
-        
         ly_title.addWidget(self.lbl_app_icon)
         ly_title.addWidget(self.lbl_title_text)
         ly_title.addStretch()
 
-        # Botones de control
-        self.btn_min = QPushButton("-")
+        self.btn_min = QPushButton("–")
         self.btn_min.setObjectName("btn_control")
-        self.btn_min.setFixedSize(35, 30)
+        self.btn_min.setFixedSize(28, 28)
         self.btn_min.clicked.connect(self.showMinimized)
-        
         self.btn_close = QPushButton("✕")
         self.btn_close.setObjectName("btn_control_close")
-        self.btn_close.setFixedSize(35, 30)
+        self.btn_close.setFixedSize(28, 28)
         self.btn_close.clicked.connect(self.close)
-        
         ly_title.addWidget(self.btn_min)
         ly_title.addWidget(self.btn_close)
-        
         self.layout_raiz.addWidget(self.barra_titulo)
 
-        # --- 2. CONTENEDOR DEL CUERPO (Sidebar + Stack) ---
+        # --- 1b. FRANJA DE ACTUALIZACIÓN (oculta hasta que haya una versión nueva) ---
+        self.barra_act = QFrame()
+        self.barra_act.setObjectName("barra_actualizacion")
+        ly_act = QHBoxLayout(self.barra_act)
+        ly_act.setContentsMargins(18, 8, 12, 8)
+        ly_act.setSpacing(10)
+        self.lbl_act = QLabel("")
+        self.lbl_act.setObjectName("lbl_actualizacion")
+        ly_act.addWidget(self.lbl_act, 1)
+        self.btn_act_notas = QPushButton(self.lang.get("btn_whats_new", "What's new"))
+        self.btn_act_notas.setObjectName("btn_act_secundario")
+        self.btn_act_notas.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_act_notas.clicked.connect(self.abrir_novedades)
+        self.btn_act = QPushButton(self.lang.get("btn_update", "Update"))
+        self.btn_act.setObjectName("btn_act_primario")
+        self.btn_act.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_act.clicked.connect(self.pulsar_actualizar)
+        self.btn_act_cerrar = QPushButton("✕")
+        self.btn_act_cerrar.setObjectName("btn_act_cerrar")
+        self.btn_act_cerrar.setFixedSize(26, 26)
+        self.btn_act_cerrar.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_act_cerrar.clicked.connect(self.barra_act.hide)
+        for b in (self.btn_act_notas, self.btn_act):
+            b.setFixedHeight(28)
+        ly_act.addWidget(self.btn_act_notas)
+        ly_act.addWidget(self.btn_act)
+        ly_act.addWidget(self.btn_act_cerrar)
+        self.barra_act.hide()
+        self.layout_raiz.addWidget(self.barra_act)
+
+        # --- 2. CUERPO ---
         self.contenedor_cuerpo = QWidget()
         self.layout_principal = QHBoxLayout(self.contenedor_cuerpo)
         self.layout_principal.setContentsMargins(0, 0, 0, 0)
         self.layout_principal.setSpacing(0)
-        
-        # SIDEBAR
+
+        # Barra lateral
         self.sidebar = QWidget()
         self.sidebar.setObjectName("sidebar")
-        self.sidebar.setFixedWidth(220)
+        self.sidebar.setFixedWidth(210)
         ly_sidebar = QVBoxLayout(self.sidebar)
-        ly_sidebar.setContentsMargins(15, 40, 15, 20)
-        ly_sidebar.setSpacing(15)
+        ly_sidebar.setContentsMargins(12, 18, 12, 14)
+        ly_sidebar.setSpacing(4)
 
-        # Botones Nav
-        self.btn_nav_instalar = QToolButton()
-        self.btn_nav_instalar.setText(self.lang.get('btn_install_nav', 'Instalar'))
-        self.btn_nav_instalar.setObjectName("btn_nav")
-        self.btn_nav_instalar.setProperty("active", True)
-        self.btn_nav_instalar.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-        self.btn_nav_instalar.setIcon(QIcon(get_asset_path("assets/icons/nav_install.png")))
-        self.btn_nav_instalar.setIconSize(QSize(100, 100))
-        self.btn_nav_instalar.setFixedSize(190, 170)
-        self.btn_nav_instalar.setCursor(Qt.PointingHandCursor)
-        self.btn_nav_instalar.clicked.connect(lambda: self.cambiar_vista(0))
-
-        self.btn_nav_gestionar = QToolButton()
-        self.btn_nav_gestionar.setText(self.lang.get('btn_manage_nav', 'Gestionar'))
-        self.btn_nav_gestionar.setObjectName("btn_nav")
-        self.btn_nav_gestionar.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-        self.btn_nav_gestionar.setIcon(QIcon(get_asset_path("assets/icons/nav_manage.png")))
-        self.btn_nav_gestionar.setIconSize(QSize(100, 100)) 
-        self.btn_nav_gestionar.setFixedSize(190, 170)
-        self.btn_nav_gestionar.setCursor(Qt.PointingHandCursor)
-        self.btn_nav_gestionar.clicked.connect(lambda: self.cambiar_vista(1))
-
-        ly_sidebar.addWidget(self.btn_nav_instalar, alignment=Qt.AlignCenter)
-        ly_sidebar.addWidget(self.btn_nav_gestionar, alignment=Qt.AlignCenter)
+        self.btn_nav_instalar = self._boton_nav(self.lang.get("btn_install_nav", "Instalar"),
+                                                "assets/icons/nav_install.png", 0)
+        self.btn_nav_gestionar = self._boton_nav(self.lang.get("btn_manage_nav", "Gestionar"),
+                                                 "assets/icons/nav_manage.png", 1)
+        self.btn_nav_instalar.setChecked(True)
+        ly_sidebar.addWidget(self.btn_nav_instalar)
+        ly_sidebar.addWidget(self.btn_nav_gestionar)
         ly_sidebar.addStretch()
 
-        # CONTENIDO (STACK)
+        lbl_version = QLabel(f"SuperInstall {leer_version()}")
+        lbl_version.setObjectName("lbl_version_app")
+        ly_sidebar.addWidget(lbl_version)
+        self.btn_buscar_act = QPushButton(self.lang.get("btn_check_updates", "Check for updates"))
+        self.btn_buscar_act.setObjectName("btn_buscar_act")
+        self.btn_buscar_act.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_buscar_act.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_buscar_act.clicked.connect(self.buscar_actualizacion_manual)
+        ly_sidebar.addWidget(self.btn_buscar_act, alignment=Qt.AlignmentFlag.AlignLeft)
+
+        # Contenido
         self.stack = QStackedWidget()
+        self.stack.setObjectName("contenido")
         self.vista_instalacion = QWidget()
         self.setup_view_instalar()
         self.vista_gestor = QWidget()
         self.setup_view_gestionar()
-
         self.stack.addWidget(self.vista_instalacion)
         self.stack.addWidget(self.vista_gestor)
 
         self.layout_principal.addWidget(self.sidebar)
         self.layout_principal.addWidget(self.stack)
-        
         self.layout_raiz.addWidget(self.contenedor_cuerpo)
 
-    # --- LÓGICA DE MOVIMIENTO DE VENTANA (Compatible con Wayland y X11) ---
+    def _boton_nav(self, texto, icono, indice):
+        btn = QPushButton(f"  {texto}")
+        btn.setObjectName("nav_item")
+        btn.setCheckable(True)
+        btn.setAutoExclusive(True)
+        btn.setIcon(QIcon(get_asset_path(icono)))
+        btn.setIconSize(QSize(22, 22))
+        btn.setFixedHeight(42)
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.clicked.connect(lambda: self.cambiar_vista(indice))
+        return btn
+
+    # --- MOVER LA VENTANA (Wayland y X11) ---
     def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            # 1. Obtenemos la posición del click relativa a la barra de título
-            # mapFromGlobal asegura que la coordenada sea correcta sin importar qué widget se pinche
-            pos_en_barra = self.barra_titulo.mapFromGlobal(event.globalPosition().toPoint())
-            
-            # 2. Verificamos si el click está dentro de los límites de la barra de título
-            if self.barra_titulo.rect().contains(pos_en_barra):
-                # 3. Iniciamos el movimiento nativo del sistema (Zorin/Ubuntu/Windows)
-                # Esto es lo más fluido y compatible que existe actualmente
-                if self.windowHandle():
-                    self.windowHandle().startSystemMove()
-                
-                # Fallback por si el sistema es muy antiguo:
-                self.click_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+        if event.button() == Qt.MouseButton.LeftButton:
+            pos_global = posicion_global(event)
+            if self.barra_titulo.rect().contains(self.barra_titulo.mapFromGlobal(pos_global)):
+                # Movimiento nativo del sistema: lo único que funciona en Wayland
+                if self.windowHandle() and self.windowHandle().startSystemMove():
+                    event.accept()
+                    return
+                self.click_pos = pos_global - self.frameGeometry().topLeft()
                 event.accept()
 
     def mouseMoveEvent(self, event):
-        # El movimiento ahora lo gestiona el sistema mediante startSystemMove, 
-        # pero dejamos el fallback por si acaso para máxima compatibilidad.
-        if self.click_pos is not None and not self.windowHandle():
-            self.move(event.globalPosition().toPoint() - self.click_pos)
+        if self.click_pos is not None:
+            self.move(posicion_global(event) - self.click_pos)
             event.accept()
 
     def mouseReleaseEvent(self, event):
         self.click_pos = None
 
     def setup_view_instalar(self):
-        """Vista principal de Drag & Drop e instalación"""
-        layout = QVBoxLayout(self.vista_instalacion)
-        layout.setContentsMargins(40, 20, 40, 40)
-        layout.setSpacing(15)
+        """Vista principal: tarjeta para soltar el archivo e instalar"""
+        exterior = QVBoxLayout(self.vista_instalacion)
+        exterior.setContentsMargins(36, 30, 36, 36)
+        exterior.addStretch()
 
-        # Botón Volver
-        self.btn_volver = QPushButton("✕")
-        self.btn_volver.setObjectName("btn_volver")
-        self.btn_volver.setFixedSize(35, 35)
-        self.btn_volver.clicked.connect(self.estado_inicial)
-        self.btn_volver.setCursor(Qt.PointingHandCursor)
-        self.btn_volver.hide()
-        
-        lt = QHBoxLayout(); lt.addStretch(); lt.addWidget(self.btn_volver)
-        layout.addLayout(lt)
-        layout.addStretch()
+        # La tarjeta entera es la zona para soltar archivos
+        self.contenedor_icono = QFrame()
+        self.contenedor_icono.setObjectName("zona_drop")
+        self.contenedor_icono.setFixedWidth(500)
+        self.contenedor_icono.setMinimumHeight(360)
+        tarjeta = QVBoxLayout(self.contenedor_icono)
+        tarjeta.setContentsMargins(36, 34, 36, 30)
+        tarjeta.setSpacing(10)
+        tarjeta.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        # Contenedor Icono
-        self.contenedor_icono = QWidget()
-        self.contenedor_icono.setObjectName("contenedor_icono")
-        self.contenedor_icono.setFixedSize(180, 180)
-        ly_ico = QVBoxLayout(self.contenedor_icono)
         self.label_icono = QLabel()
         self.label_icono.setObjectName("label_logo_principal")
-        self.label_icono.setAlignment(Qt.AlignCenter)
-        self.set_main_logo("+")
-        ly_ico.addWidget(self.label_icono)
-        layout.addWidget(self.contenedor_icono, alignment=Qt.AlignCenter)
+        self.label_icono.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.label_icono.setFixedHeight(120)
+        tarjeta.addWidget(self.label_icono)
 
-        # Etiquetas de Texto
-        self.label_nombre = QLabel(self.lang.get("welcome_msg", "Welcome"))
+        self.label_nombre = QLabel()
         self.label_nombre.setObjectName("label_nombre")
-        self.label_nombre.setAlignment(Qt.AlignCenter)
-        layout.addWidget(self.label_nombre) 
+        self.label_nombre.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.label_nombre.setWordWrap(True)
+        tarjeta.addWidget(self.label_nombre)
 
-        self.label_version = QLabel(self.lang.get("drag_drop_info", "Drag and drop a file"))
+        self.label_version = QLabel()
         self.label_version.setObjectName("label_version")
-        self.label_version.setAlignment(Qt.AlignCenter)
-        layout.addWidget(self.label_version) 
+        self.label_version.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.label_version.setWordWrap(True)
+        tarjeta.addWidget(self.label_version)
 
-        # Barra de progreso
+        # Formatos que admite este sistema, como etiquetas
+        self.fila_formatos = QWidget()
+        ly_formatos = QHBoxLayout(self.fila_formatos)
+        ly_formatos.setContentsMargins(0, 6, 0, 6)
+        ly_formatos.setSpacing(6)
+        ly_formatos.addStretch()
+        for formato in self.formatos_disponibles():
+            chip = QLabel(formato)
+            chip.setObjectName("chip_formato")
+            ly_formatos.addWidget(chip)
+        ly_formatos.addStretch()
+        tarjeta.addWidget(self.fila_formatos)
+
         self.barra_progreso = QProgressBar()
         self.barra_progreso.setObjectName("barra_progreso")
         self.barra_progreso.setFixedHeight(6)
-        self.barra_progreso.setFixedWidth(300)
+        self.barra_progreso.setFixedWidth(320)
         self.barra_progreso.setTextVisible(False)
         self.barra_progreso.hide()
-        layout.addWidget(self.barra_progreso, alignment=Qt.AlignCenter)
+        tarjeta.addWidget(self.barra_progreso, alignment=Qt.AlignmentFlag.AlignCenter)
+        tarjeta.addSpacing(8)
 
-        # Botones de Acción
+        botones = QHBoxLayout()
+        botones.setSpacing(10)
+        botones.addStretch()
+        self.btn_volver = QPushButton(self.lang.get("btn_back", "Volver"))
+        self.btn_volver.setObjectName("btn_secundario")
+        self.btn_volver.setFixedSize(120, 42)
+        self.btn_volver.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_volver.clicked.connect(self.estado_inicial)
+        self.btn_volver.hide()
+        botones.addWidget(self.btn_volver)
+
         self.btn_abrir = QPushButton(self.lang.get("btn_select", "Select File"))
-        self.btn_abrir.setObjectName("btn_abrir")
-        self.btn_abrir.setFixedSize(220, 48)
-        self.btn_abrir.setCursor(Qt.PointingHandCursor)
+        self.btn_abrir.setObjectName("btn_primario")
+        self.btn_abrir.setFixedSize(210, 42)
+        self.btn_abrir.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_abrir.clicked.connect(self.seleccionar_archivo)
-        layout.addWidget(self.btn_abrir, alignment=Qt.AlignCenter)
+        botones.addWidget(self.btn_abrir)
 
         self.btn_instalar = QPushButton(self.lang.get("btn_install", "Install Now"))
-        self.btn_instalar.setObjectName("btn_instalar")
-        self.btn_instalar.setFixedSize(220, 48)
-        self.btn_abrir.setCursor(Qt.PointingHandCursor)
-        self.btn_instalar.clicked.connect(self.iniciar_instalacion)
+        self.btn_instalar.setObjectName("btn_primario")
+        self.btn_instalar.setFixedSize(210, 42)
+        self.btn_instalar.setCursor(Qt.CursorShape.PointingHandCursor)
+        # Una sola conexión: el modo decide qué hace el botón
+        self.btn_instalar.clicked.connect(self.pulsar_boton_principal)
         self.btn_instalar.hide()
-        layout.addWidget(self.btn_instalar, alignment=Qt.AlignCenter)
+        botones.addWidget(self.btn_instalar)
+        botones.addStretch()
+        tarjeta.addLayout(botones)
 
-        layout.addStretch()
+        exterior.addWidget(self.contenedor_icono, alignment=Qt.AlignmentFlag.AlignCenter)
+        exterior.addStretch()
+        self.estado_inicial()
 
     def setup_view_gestionar(self):
         """Vista del gestor de aplicaciones instaladas"""
         layout = QVBoxLayout(self.vista_gestor)
-        layout.setContentsMargins(35, 35, 35, 35)
-        layout.setSpacing(20)
-        
+        layout.setContentsMargins(30, 26, 30, 24)
+        layout.setSpacing(14)
+
+        cabecera = QHBoxLayout()
         lbl_t = QLabel(self.lang.get("title_gestor", "Installed Apps"))
         lbl_t.setObjectName("titulo_gestor")
-        layout.addWidget(lbl_t)
+        cabecera.addWidget(lbl_t)
+        cabecera.addStretch()
+        self.lbl_contador = QLabel("")
+        self.lbl_contador.setObjectName("lbl_contador")
+        cabecera.addWidget(self.lbl_contador)
+        layout.addLayout(cabecera)
 
         self.txt_busqueda = QLineEdit()
-        self.txt_busqueda.setPlaceholderText(self.lang.get("search_placeholder", "Search..."))
+        self.txt_busqueda.setPlaceholderText("🔍  " + self.lang.get("search_placeholder", "Search..."))
         self.txt_busqueda.setObjectName("barra_busqueda")
-        self.txt_busqueda.setFixedHeight(45)
+        self.txt_busqueda.setFixedHeight(38)
+        self.txt_busqueda.setClearButtonEnabled(True)
         self.txt_busqueda.textChanged.connect(self.filtrar_aplicaciones)
         layout.addWidget(self.txt_busqueda)
 
@@ -291,296 +374,597 @@ class InstaladorPro(QMainWindow):
         self.scroll.setWidgetResizable(True)
         self.scroll.setObjectName("scroll_area")
         self.contenedor_lista = QWidget()
+        self.contenedor_lista.setObjectName("contenedor_lista")
         self.lista_layout = QVBoxLayout(self.contenedor_lista)
-        self.lista_layout.setAlignment(Qt.AlignTop)
-        self.lista_layout.setSpacing(10)
+        self.lista_layout.setContentsMargins(0, 0, 8, 0)
+        self.lista_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.lista_layout.setSpacing(6)
         self.scroll.setWidget(self.contenedor_lista)
         layout.addWidget(self.scroll)
+        self.secciones = []
 
     def cambiar_vista(self, index):
-        """Cambia entre pestañas y refresca la sidebar"""
         self.stack.setCurrentIndex(index)
-        self.btn_nav_instalar.setProperty("active", index == 0)
-        self.btn_nav_gestionar.setProperty("active", index == 1)
-        
-        for btn in [self.btn_nav_instalar, self.btn_nav_gestionar]:
-            btn.style().unpolish(btn)
-            btn.style().polish(btn)
-            
-        if index == 1:
+        (self.btn_nav_instalar if index == 0 else self.btn_nav_gestionar).setChecked(True)
+        if index == 1 and not self.desinstalando:
             self.cargar_lista_apps()
 
+    def formatos_disponibles(self):
+        """Formatos que este sistema puede instalar (o activar)."""
+        nombres = {"deb": ".deb", "rpm": ".rpm", "flatpak": "Flatpak", "appimage": "AppImage", "snap": "Snap"}
+        return [n for m, n in nombres.items()
+                if SystemChecker.esta_instalado(m) or SystemChecker.se_puede_activar(m)]
+
     def estado_inicial(self):
-        """Reset total a la pantalla de bienvenida"""
-        self.ruta_archivo = ""; 
+        """Vuelve a la pantalla de bienvenida"""
+        if self.instalando and self.manager_actual:
+            self.manager_actual.cancelar_operacion()
+        self.ruta_archivo = ""
         self.manager_actual = None
         self.instalando = False
-        self.btn_abrir.show(); 
-        self.btn_instalar.hide(); 
+        self.modo_boton = "instalar"
+        self.btn_abrir.show()
+        self.btn_instalar.hide()
+        self.btn_instalar.setEnabled(True)
         self.btn_volver.hide()
-        self.label_nombre.setText(self.lang.get("welcome_msg", "Welcome"))
-        self.label_version.setText(self.lang.get("drag_drop_info", "Drag and drop a file"))
+        self.fila_formatos.show()
+        self.label_nombre.setText(self.lang.get("drop_title", "Drop an app here"))
+        self.label_version.setText(self.lang.get("drop_subtitle", "or choose the file on your computer"))
         self.set_main_logo("+")
-        self.barra_progreso.hide(); 
+        self.barra_progreso.hide()
+        self.barra_progreso.setRange(0, 100)
         self.barra_progreso.setValue(0)
-        self.btn_instalar.setStyleSheet("") 
+        self.btn_instalar.setStyleSheet("")
+        self.btn_instalar.setProperty("variante", "")
+        self.repulir(self.btn_instalar)
+
+    @staticmethod
+    def repulir(widget):
+        """Reaplica la hoja de estilos tras cambiar una propiedad dinámica."""
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+
+    # ------------------------------------------------------------- Instalación
 
     def preparar_archivo(self, archivo):
-        """Detecta el motor adecuado y verifica soporte del sistema"""
-        self.ruta_archivo = archivo
-        ext = archivo.lower()
-        
-        motores = {
-            ".deb": (self.mgr_deb, "deb"),
-            ".appimage": (self.mgr_appimage, "appimage"),
-            ".flatpak": (self.mgr_flatpak, "flatpak"),
-            ".flatpakref": (self.mgr_flatpak, "flatpak"),
-            ".snap": (self.mgr_snap, "snap")
-        }
-
-        # 1. Identificamos el motor
-        self.manager_actual = None
-        motor_nombre = ""
-        for k, v in motores.items():
-            if ext.endswith(k):
-                self.manager_actual, motor_nombre = v
-                break
-        
-        if not self.manager_actual: return
-
-        # 2. Verificación de Soporte de Binarios (¿Está instalado flatpak/snap?)
-        if not SystemChecker.esta_instalado(motor_nombre):
-            self.preparar_ui_soporte_faltante(motor_nombre)
+        """Detecta el formato, comprueba el soporte del sistema y prepara la pantalla"""
+        if not archivo or not os.path.isfile(archivo):
+            return
+        motor = next((m for ext, m in FORMATOS.items() if archivo.lower().endswith(ext)), None)
+        if not motor:
+            self.mostrar_aviso(os.path.basename(archivo),
+                               self.lang.get("format_not_supported", "Unsupported file type"), "❓")
             return
 
-        # 3. COMPROBACIÓN DE ARQUITECTURA (Lo movemos aquí arriba)
+        self.ruta_archivo = archivo
+        self.manager_actual = self.managers[motor]
+        self.modo_boton = "instalar"
+
+        # 1. ¿Puede este sistema instalar el formato?
+        if not SystemChecker.esta_instalado(motor):
+            self.preparar_ui_soporte_faltante(motor)
+            return
+
+        # 2. ¿Arquitectura compatible?
         arch_pc = SystemChecker.obtener_arquitectura_sistema()
-        arch_app = SystemChecker.obtener_arquitectura_archivo(archivo, motor_nombre)
-
+        arch_app = SystemChecker.obtener_arquitectura_archivo(archivo, motor)
         if not SystemChecker.es_compatible(arch_pc, arch_app):
-            # Si no es compatible, avisamos inmediatamente y bloqueamos todo
             msg_error = self.lang.get("arch_error", "Incompatible architecture")
-            self.label_nombre.setText(os.path.basename(archivo))
-            self.label_version.setText(f"⚠️ {msg_error}: {arch_app}")
-            self.set_main_logo("🚫")
-            
-            self.btn_abrir.hide()
-            self.btn_instalar.show()
-            self.btn_instalar.setEnabled(False)
-            self.btn_instalar.setStyleSheet("background-color: #7f8c8d; color: #bdc3c7;")
-            self.btn_volver.show()
-            return # Aquí termina todo si la arquitectura falla
+            self.mostrar_aviso(os.path.basename(archivo), f"⚠️ {msg_error}: {arch_app}", "🚫")
+            return
 
-        # 4. Flujo Normal (Solo llegamos aquí si la arquitectura es OK)
+        # 3. Flujo normal
         ya_existe = self.manager_actual.esta_instalado(archivo)
         nombre, info_texto = self.manager_actual.obtener_datos(archivo)
 
         self.btn_abrir.hide()
+        self.fila_formatos.hide()
         self.btn_instalar.show()
         self.btn_instalar.setEnabled(True)
         self.btn_volver.show()
         self.label_nombre.setText(nombre)
-        self.set_main_logo("📦")
-        
-        # UI según si ya existe o no
+        self.set_main_logo("📦", forzar_emoji=True)
+
         if ya_existe:
             self.btn_instalar.setText(self.lang.get("btn_reinstall", "Reinstall"))
-            self.btn_instalar.setStyleSheet("background-color: #f39c12; color: white;")
-            self.btn_instalar.setCursor(Qt.PointingHandCursor)
-            msg_suffix = self.lang.get("already_installed", "(Already installed)")
-            self.label_version.setText(f"{info_texto} {msg_suffix}")
+            self.btn_instalar.setProperty("variante", "aviso")
+            self.repulir(self.btn_instalar)
+            listo = self.lang.get("ready_to_install", "ready to install")
+            ya = self.lang.get("already_installed", "(Already installed)").strip("() ")
+            self.label_version.setText(f"{info_texto.replace(' • ' + listo, '')} • {ya}")
         else:
             self.btn_instalar.setText(self.lang.get("btn_install", "Install Now"))
-            self.btn_instalar.setStyleSheet("") 
-            self.btn_instalar.setCursor(Qt.PointingHandCursor)
+            self.btn_instalar.setStyleSheet("")
             self.label_version.setText(info_texto)
 
-        # Buscar icono en segundo plano (Solo si la arquitectura era correcta)
+        # Icono en segundo plano
         threading.Thread(target=self.manager_actual.buscar_icono, args=(archivo,), daemon=True).start()
-    
-    def preparar_ui_soporte_faltante(self, motor):
-        """Ofrece instalar el motor (Flatpak/Snap) si no existe"""
-        txt_not_detected = self.lang.get("support_not_detected", "Support not detected")
-        txt_needs = self.lang.get("system_needs", "Your system needs")
-        
-        self.label_nombre.setText(f"{motor.capitalize()} {txt_not_detected}")
-        self.label_version.setText(f"{txt_needs} {motor}.")
-        self.set_main_logo("⚠️")
-        
+
+    def mostrar_aviso(self, titulo, texto, emoji):
+        """Pantalla de aviso sin acción posible (formato o arquitectura no válidos)"""
+        self.label_nombre.setText(titulo)
+        self.label_version.setText(texto)
+        self.set_main_logo(emoji, forzar_emoji=True)
         self.btn_abrir.hide()
-        self.btn_instalar.show()
-        self.btn_instalar.setText(f"{self.lang.get('btn_activate', 'Activate')} {motor.capitalize()}")
-        self.btn_instalar.setStyleSheet("background-color: #27ae60; color: white; font-weight: bold;")
-        self.btn_instalar.setCursor(Qt.PointingHandCursor)
-        
-        try: self.btn_instalar.clicked.disconnect()
-        except: pass
-        self.btn_instalar.clicked.connect(lambda: self.activar_soporte_sistema(motor))
+        self.fila_formatos.hide()
+        self.btn_instalar.hide()
         self.btn_volver.show()
 
-    def activar_soporte_sistema(self, motor):
-        """Lógica para instalar motores faltantes vía pkexec"""
-        comando = ""
-        if motor == "flatpak":
-            comando = "pkexec apt-get update && pkexec apt-get install -y flatpak"
-        elif motor == "snap":
-            comando = "pkexec apt-get update && pkexec apt-get install -y snapd"
-            
-        if comando:
-            self.btn_instalar.setEnabled(False)
-            self.label_version.setText(self.lang.get("msg_activating", "Activating support... please wait."))
-            
-            def tarea():
-                res = subprocess.run(comando, shell=True)
-                # Al terminar, refrescamos la UI
-                QTimer.singleShot(0, lambda: self.preparar_archivo(self.ruta_archivo))
+    def preparar_ui_soporte_faltante(self, motor):
+        """Ofrece instalar Flatpak/Snap si se puede; si no, explica que el formato no es para este sistema"""
+        nombre_motor = {"deb": ".deb", "rpm": ".rpm"}.get(motor, motor.capitalize())
+        if not SystemChecker.se_puede_activar(motor):
+            self.mostrar_aviso(
+                f"{nombre_motor} {self.lang.get('support_not_detected', 'support not detected')}",
+                self.lang.get("format_unsupported", "This package type is not for your Linux distribution."),
+                "⚠️")
+            return
 
-            threading.Thread(target=tarea, daemon=True).start()
+        self.label_nombre.setText(f"{nombre_motor} {self.lang.get('support_not_detected', 'Support not detected')}")
+        self.label_version.setText(f"{self.lang.get('system_needs', 'Your system needs')} {nombre_motor}.")
+        self.set_main_logo("⚠️", forzar_emoji=True)
+        self.btn_abrir.hide()
+        self.fila_formatos.hide()
+        self.btn_instalar.show()
+        self.btn_instalar.setEnabled(True)
+        self.btn_instalar.setText(f"{self.lang.get('btn_activate', 'Activate')} {nombre_motor}")
+        self.btn_instalar.setProperty("variante", "exito")
+        self.repulir(self.btn_instalar)
+        self.btn_volver.show()
+        self.modo_boton = "activar"
+        self.motor_pendiente = motor
+
+    def pulsar_boton_principal(self):
+        if self.modo_boton == "activar":
+            self.activar_soporte_sistema(self.motor_pendiente)
+        else:
+            self.iniciar_instalacion()
+
+    def activar_soporte_sistema(self, motor):
+        """Instala Flatpak/Snap con el gestor de paquetes de la distribución (una sola contraseña)"""
+        comando = SystemChecker.comando_activar(motor)
+        if not comando:
+            return
+        self.btn_instalar.setEnabled(False)
+        self.label_version.setText(self.lang.get("msg_activating", "Activating support... please wait."))
+        self.barra_progreso.setRange(0, 0)  # Barra "ocupada"
+        self.barra_progreso.show()
+
+        def tarea():
+            ok = subprocess.run(comando).returncode == 0
+            self.comunicador.soporte_activado.emit(ok)  # Señal -> la UI la recibe en su hilo
+
+        threading.Thread(target=tarea, daemon=True).start()
+
+    def soporte_activado(self, ok):
+        self.barra_progreso.hide()
+        self.barra_progreso.setRange(0, 100)
+        if not ok:
+            QMessageBox.warning(self, "SuperInstall",
+                                self.lang.get("activate_failed", "Support could not be activated."))
+        archivo = self.ruta_archivo
+        self.estado_inicial()
+        self.preparar_archivo(archivo)
 
     def iniciar_instalacion(self):
-        """Lanza el proceso de instalación o cancela si ya está en curso"""
+        """Lanza la instalación, o la cancela si ya está en curso"""
+        if not self.manager_actual:
+            return
         if not self.instalando:
             self.instalando = True
+            self.barra_progreso.setRange(0, 0)  # "Ocupada" hasta que llegue el primer porcentaje
             self.barra_progreso.show()
-            self.barra_progreso.setValue(0)
             self.btn_instalar.setText(self.lang.get("btn_cancel", "Cancel Installation"))
-            self.btn_instalar.setStyleSheet("background-color: #e74c3c; color: white;") 
-            
+            self.btn_instalar.setProperty("variante", "peligro")
+            self.repulir(self.btn_instalar)
+            self.btn_volver.hide()
             threading.Thread(target=self.manager_actual.instalar, args=(self.ruta_archivo,), daemon=True).start()
         else:
-            self.manager_actual.cancelar_operacion()
-            self.estado_inicial()
+            self.estado_inicial()  # Cancela el proceso en curso
 
     def mostrar_resultado(self, exito, mensaje_key):
-        """Muestra el popup final y resetea la UI"""
+        """Mensaje final. Se ignora si el usuario ya canceló."""
+        if not self.instalando:
+            return
+        self.barra_progreso.setRange(0, 100)
         self.barra_progreso.setValue(100 if exito else 0)
-        texto_mensaje = self.lang.get(mensaje_key, mensaje_key)
-        QMessageBox.information(self, "SuperInstall", texto_mensaje)
+        texto = self.lang.get(mensaje_key, mensaje_key)
+        detalle = getattr(self.manager_actual, "ultimo_error", "") if not exito else ""
+        if detalle:
+            QMessageBox.warning(self, "SuperInstall", f"{texto}\n\n{detalle}")
+        else:
+            QMessageBox.information(self, "SuperInstall", texto)
         self.instalando = False
         self.estado_inicial()
 
-    # --- UTILIDADES DE UI ---
+    # -------------------------------------------------------- Actualizaciones
 
-    def set_main_logo(self, fallback_emoji):
-        ruta_logo = get_asset_path("assets/icons/logo_bellota.png")
-        if os.path.exists(ruta_logo):
-            pix = QPixmap(ruta_logo)
-            self.label_icono.setPixmap(pix.scaled(150, 150, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-            self.label_icono.setText("")
+    def comprobar_actualizacion(self, manual=False):
+        """(Hilo) Consulta la última Release de GitHub."""
+        # SUPERINSTALL_FINGIR_VERSION=0.9 permite probar el aviso sin publicar una Release
+        version = os.environ.get("SUPERINSTALL_FINGIR_VERSION") or leer_version()
+        estado, info = actualizador.consultar(version, forzar=manual)
+        if estado == "nueva":
+            info["modo"] = actualizador.modo_instalacion()
+            self.avisos_act.encontrada.emit(info)
+        if manual:
+            self.avisos_act.sin_novedades.emit(estado)
+
+    def buscar_actualizacion_manual(self):
+        self.btn_buscar_act.setEnabled(False)
+        self.btn_buscar_act.setText(self.lang.get("checking_updates", "Checking…"))
+        threading.Thread(target=self.comprobar_actualizacion, args=(True,), daemon=True).start()
+
+    def resultado_busqueda_manual(self, estado):
+        textos = {"al_dia": self.lang.get("up_to_date", "You're up to date"),
+                  "error": self.lang.get("check_failed", "No connection")}
+        if estado in textos:
+            self.btn_buscar_act.setText(textos[estado])
+            QTimer.singleShot(4000, self.restaurar_boton_buscar)
         else:
+            self.restaurar_boton_buscar()
+
+    def restaurar_boton_buscar(self):
+        self.btn_buscar_act.setText(self.lang.get("btn_check_updates", "Check for updates"))
+        self.btn_buscar_act.setEnabled(True)
+
+    def mostrar_actualizacion(self, info):
+        self.info_actualizacion = info
+        self.lbl_act.setText(self.lang.get("update_available", "A new version of SuperInstall is available: {version}")
+                             .replace("{version}", info["version"]))
+        automatica = actualizador.se_puede_actualizar(info, info["modo"])
+        self.btn_act.setVisible(automatica)
+        if info["modo"] == "fuente":
+            self.lbl_act.setText(self.lbl_act.text() + "  ·  " + self.lang.get("update_source", "update with git pull"))
+        self.btn_act.setEnabled(True)
+        self.btn_act.setText(self.lang.get("btn_update", "Update"))
+        self.btn_act_cerrar.show()
+        self.barra_act.show()
+
+    def abrir_novedades(self):
+        if self.info_actualizacion:
+            QDesktopServices.openUrl(QUrl(self.info_actualizacion["url"]))
+
+    def pulsar_actualizar(self):
+        info = self.info_actualizacion
+        if not info:
+            return
+        if self.btn_act.property("reiniciar"):
+            subprocess.Popen(actualizador.comando_reinicio(), start_new_session=True)
+            self.close()
+            return
+        self.btn_act.setEnabled(False)
+        self.btn_act_cerrar.hide()
+        self.lbl_act.setText(self.lang.get("update_downloading", "Downloading update… {p}%").replace("{p}", "0"))
+
+        def tarea():
+            try:
+                comando = actualizador.preparar(info, info["modo"], self.avisos_act.progreso.emit)
+                self.avisos_act.instalando.emit()
+                res = subprocess.run(comando, capture_output=True, text=True)
+                if res.returncode == 0:
+                    self.avisos_act.terminada.emit(True, "")
+                elif res.returncode in (126, 127):  # Cancelada la contraseña de pkexec
+                    self.avisos_act.terminada.emit(False, "")
+                else:
+                    self.avisos_act.terminada.emit(False, (res.stdout + res.stderr).strip()[-400:])
+            except Exception as e:
+                self.avisos_act.terminada.emit(False, str(e))
+
+        threading.Thread(target=tarea, daemon=True).start()
+
+    def progreso_actualizacion(self, p):
+        self.lbl_act.setText(self.lang.get("update_downloading", "Downloading update… {p}%").replace("{p}", str(p)))
+
+    def instalando_actualizacion(self):
+        self.lbl_act.setText(self.lang.get("update_installing", "Installing update…"))
+
+    def actualizacion_terminada(self, ok, error):
+        if ok:
+            self.lbl_act.setText(self.lang.get("update_done", "SuperInstall has been updated to {version}.")
+                                 .replace("{version}", self.info_actualizacion["version"]))
+            self.btn_act.setText(self.lang.get("btn_restart", "Restart"))
+            self.btn_act.setProperty("reiniciar", True)
+            self.btn_act.setEnabled(True)
+            self.btn_act_notas.hide()
+            return
+        self.mostrar_actualizacion(self.info_actualizacion)
+        if error:
+            QMessageBox.warning(self, "SuperInstall",
+                                f"{self.lang.get('update_error', 'The update could not be installed.')}\n\n{error}")
+
+    # ----------------------------------------------------------- Utilidades UI
+
+    def set_main_logo(self, fallback_emoji, forzar_emoji=False):
+        """Logo de SuperInstall en reposo; un emoji grande en avisos o mientras carga el icono."""
+        ruta_logo = get_asset_path("assets/icons/nav_install.png")
+        if not forzar_emoji and os.path.exists(ruta_logo):
+            self.label_icono.setProperty("emoji", False)
+            self.label_icono.setText("")
+            self.label_icono.setPixmap(QIcon(ruta_logo).pixmap(QSize(104, 104)))
+        else:
+            self.label_icono.setProperty("emoji", True)
             self.label_icono.setPixmap(QPixmap())
             self.label_icono.setText(fallback_emoji)
-            self.label_icono.setStyleSheet("font-size: 90px;")
+        self.repulir(self.label_icono)
 
     def actualizar_icono_visual(self, ruta):
-        if ruta and os.path.exists(ruta):
-            self.label_icono.setText("")
-            self.label_icono.setPixmap(QPixmap(ruta).scaled(180, 180, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        if ruta and os.path.exists(ruta) and self.ruta_archivo:
+            pix = QIcon(ruta).pixmap(QSize(112, 112))
+            if not pix.isNull():
+                self.label_icono.setProperty("emoji", False)
+                self.label_icono.setText("")
+                self.label_icono.setPixmap(pix)
+                self.repulir(self.label_icono)
 
     def actualizar_progreso(self, v):
+        if self.barra_progreso.maximum() == 0:  # Pasar de "ocupada" a porcentaje real
+            self.barra_progreso.setRange(0, 100)
         self.barra_progreso.setValue(v)
 
     def cargar_estilos(self):
-        # --- CAMBIA ESTO ---
-        # Antes tenías algo como: path = "assets/styles/style.qss"
-        # Ahora pon esto:
         ruta_estilo = get_asset_path("assets/styles/style.qss")
-        
         try:
-            with open(ruta_estilo, "r") as f:
+            with open(ruta_estilo, "r", encoding="utf-8") as f:
                 self.setStyleSheet(f.read())
-            # Opcional: Para confirmar que carga bien
-            print(f"Estilos cargados desde: {ruta_estilo}") 
-        except FileNotFoundError:
+        except OSError:
             print(f"ERROR: No se encontró el archivo de estilos en: {ruta_estilo}")
 
-    # --- GESTOR DE APPS INSTALADAS ---
+    # ------------------------------------------------------ Gestor de apps
 
     def cargar_lista_apps(self):
-        # Limpiar lista actual
         while self.lista_layout.count():
             item = self.lista_layout.takeAt(0)
-            widget = item.widget()
-            if widget: widget.deleteLater()
+            if item.widget():
+                item.widget().deleteLater()
 
-        # Cargar de sistema y Managers
-        self.cargar_apps_desktop()
-        for mgr, tipo in [(self.mgr_flatpak, "flatpak"), (self.mgr_snap, "snap")]:
+        entradas = self.leer_apps_desktop()
+        for motor in ("flatpak", "snap"):
+            if not SystemChecker.esta_instalado(motor):
+                continue
             try:
-                for app in mgr.listar_instalados():
-                    self.lista_layout.addWidget(WidgetAppInstalada(app['nombre'], app['id'], app['icono'], self.confirmar_borrado, self.lang, tipo))
-            except: pass
+                for app in self.managers[motor].listar_instalados():
+                    entradas.append((app["nombre"], app["id"], app["icono"], motor))
+            except Exception as e:
+                print(f"Error listando {motor}: {e}")
 
-    def cargar_apps_desktop(self):
-        rutas = [os.path.expanduser("~/.local/share/applications/"), "/usr/share/applications/"]
+        # Paquetes .deb/.rpm instalados con SuperInstall que no tienen entrada en el menú
+        descripciones = {}
+        try:
+            for paq in registro.paquetes_sin_menu():
+                entradas.append((paq["nombre"], paq["paquete"], paq["icono"], paq["formato"]))
+                descripciones[paq["paquete"]] = paq["resumen"]
+        except Exception as e:
+            print(f"Error leyendo el registro: {e}")
+
+        propias = sorted((e for e in entradas if e[3] != "system"), key=lambda e: e[0].lower())
+        sistema = sorted((e for e in entradas if e[3] == "system"), key=lambda e: e[0].lower())
+
+        self.secciones = []
+        for clave, defecto, grupo in (("section_user", "Your apps", propias),
+                                      ("section_system", "System apps", sistema)):
+            if not grupo:
+                continue
+            titulo = QLabel(self.lang.get(clave, defecto).upper())
+            titulo.setObjectName("titulo_seccion")
+            self.lista_layout.addWidget(titulo)
+            filas = []
+            for nombre, ref, icono, tipo in grupo:
+                fila = WidgetAppInstalada(nombre, ref, icono, self.confirmar_borrado, self.lang, tipo,
+                                          descripciones.get(ref, "") if tipo in ("deb", "rpm") else "")
+                self.lista_layout.addWidget(fila)
+                filas.append(fila)
+            self.secciones.append((titulo, filas))
+        self.filtrar_aplicaciones(self.txt_busqueda.text())
+
+    def leer_apps_desktop(self):
+        """Apps del menú: (nombre, ruta .desktop, icono, tipo). Las del usuario tapan a las del sistema."""
+        vistos, entradas = set(), []
+        sistema = ["/usr/local/share/applications/", "/usr/share/applications/"]
+        rutas = [os.path.expanduser("~/.local/share/applications/")] + sistema
         for r in rutas:
-            if os.path.exists(r):
-                for f in sorted(os.listdir(r)):
-                    if f.endswith(".desktop"):
-                        self.procesar_archivo_desktop(os.path.join(r, f))
+            if not os.path.isdir(r):
+                continue
+            for f in sorted(os.listdir(r)):
+                if f.endswith(".desktop") and f not in vistos:
+                    vistos.add(f)
+                    entrada = self.procesar_archivo_desktop(os.path.join(r, f))
+                    if not entrada:
+                        continue
+                    # Un acceso personal que tapa a uno del sistema (p. ej. Chrome con opciones
+                    # propias) es la app del sistema: al eliminar, se desinstala el paquete.
+                    if entrada[3] == "local":
+                        original = next((os.path.join(s, f) for s in sistema
+                                         if os.path.exists(os.path.join(s, f))), None)
+                        if original:
+                            entrada = (entrada[0], original, entrada[2], "system")
+                    entradas.append(entrada)
+        return entradas
 
     def procesar_archivo_desktop(self, path):
-        nombre, icono = "App", "system-run"
+        datos = {}
         try:
             with open(path, 'r', errors='ignore') as file:
                 en_seccion = False
-                for l in file:
-                    l = l.strip()
-                    if l == "[Desktop Entry]": en_seccion = True
-                    elif en_seccion and l.startswith("["): break
-                    if en_seccion:
-                        if l.startswith("Name="): nombre = l.split('=', 1)[1].strip()
-                        elif l.startswith("Icon="): icono = self.resolver_ruta_icono(l.split('=', 1)[1].strip())
-        except: pass
+                for linea in file:
+                    linea = linea.strip()
+                    if linea == "[Desktop Entry]":
+                        en_seccion = True
+                    elif en_seccion and linea.startswith("["):
+                        break
+                    elif en_seccion and "=" in linea:
+                        clave, valor = linea.split("=", 1)
+                        datos.setdefault(clave.strip(), valor.strip())
+        except OSError:
+            return None
 
-        if nombre != "App":
-            tipo = "appimage" if "/home/" in path else "system"
-            self.lista_layout.addWidget(WidgetAppInstalada(nombre, path, icono, self.confirmar_borrado, self.lang, tipo))
+        # Solo aplicaciones visibles en el menú
+        if (datos.get("Type", "Application") != "Application" or datos.get("NoDisplay", "").lower() == "true"
+                or datos.get("Hidden", "").lower() == "true" or "Name" not in datos):
+            return None
+
+        if path.startswith(os.path.expanduser("~")):
+            tipo = "appimage" if AppImageManager.es_appimage_de_usuario(path) else "local"
+        else:
+            tipo = "system"
+        icono = self.resolver_ruta_icono(datos.get("Icon", "application-x-executable"))
+        return (datos["Name"], path, icono, tipo)
 
     def filtrar_aplicaciones(self, texto):
-        texto = texto.lower()
-        for i in range(self.lista_layout.count()):
-            widget = self.lista_layout.itemAt(i).widget()
-            if widget:
-                widget.setVisible(texto in widget.lbl_nombre.text().lower())
+        texto = texto.lower().strip()
+        total = 0
+        for titulo, filas in self.secciones:
+            visibles = 0
+            for fila in filas:
+                ver = texto in fila.lbl_nombre.text().lower()
+                fila.setVisible(ver)
+                visibles += ver
+            titulo.setVisible(visibles > 0)
+            total += visibles
+        self.lbl_contador.setText(self.lang.get("apps_count", "{n} apps").replace("{n}", str(total)))
+
+    def bloquear_eliminar(self, fila_activa, nombre=""):
+        """Bloquea todos los botones Eliminar mientras hay una desinstalación en marcha."""
+        ocupado = fila_activa is not None
+        self.desinstalando = ocupado
+        barra = self.scroll.verticalScrollBar()
+        posicion = barra.value()  # Que la lista no se mueva al (des)activar botones
+        for _, filas in self.secciones:
+            for fila in filas:
+                fila.btn_eliminar.setEnabled(not ocupado)
+                if fila is fila_activa or not ocupado:
+                    fila.marcar_eliminando(fila is fila_activa)
+        if ocupado:
+            self.lbl_contador.setText(self.lang.get("deleting_app", "Removing {name}…").replace("{name}", nombre))
+        else:
+            self.filtrar_aplicaciones(self.txt_busqueda.text())
+        barra.setValue(posicion)
+        QTimer.singleShot(0, lambda: barra.setValue(posicion))
 
     def confirmar_borrado(self, nombre, ruta_o_id, tipo_app):
-        # Traducción del diálogo de borrado
-        msg = f"{self.lang.get('msg_confirm_delete', 'Delete')} {nombre}?"
-        if QMessageBox.question(self, self.lang.get("title_delete", "Delete"), msg) == QMessageBox.Yes:
-            exito = False
-            if tipo_app == "flatpak": exito = self.mgr_flatpak.desinstalar(ruta_o_id)
-            elif tipo_app == "snap": exito = self.mgr_snap.desinstalar(ruta_o_id)
-            elif tipo_app == "appimage": exito = self.mgr_appimage.desinstalar(ruta_o_id)
-            else: exito = self.mgr_deb.desinstalar(ruta_o_id)
-            if exito: QTimer.singleShot(500, self.cargar_lista_apps)
+        if self.desinstalando:
+            return
+        if not self.pedir_confirmacion_borrado(nombre):
+            return
+        if self.desinstalando:  # Por si la lista cambió mientras el diálogo estaba abierto
+            return
+
+        por_paquete = tipo_app in ("deb", "rpm")  # Registrados sin entrada en el menú: ref = nombre del paquete
+        if tipo_app in ("flatpak", "snap", "appimage", "deb", "rpm"):
+            manager = self.managers[tipo_app]
+        elif tipo_app == "local":
+            manager = None  # Solo un acceso directo del usuario
+        elif SystemChecker.esta_instalado("deb"):
+            manager = self.managers["deb"]
+        elif SystemChecker.esta_instalado("rpm"):
+            manager = self.managers["rpm"]
+        else:
+            QMessageBox.information(self, "SuperInstall",
+                                    self.lang.get("delete_not_supported", "Use your distribution's software center to remove this app."))
+            return
+
+        fila_activa = next((f for _, filas in self.secciones for f in filas
+                            if f.ref == ruta_o_id and f.tipo_app == tipo_app), None)
+        if fila_activa is None or fila_activa.lbl_nombre.text() != nombre:
+            return  # La fila ya no es la que el usuario confirmó: no borramos nada
+        self.fila_eliminando = fila_activa
+        self.bloquear_eliminar(fila_activa, nombre)
+
+        def tarea():
+            if manager is None:
+                try:
+                    os.remove(ruta_o_id)
+                    ok, motivo = True, ""
+                except OSError:
+                    ok, motivo = False, "delete_error"
+                afectados = ""
+            else:
+                ok = manager.desinstalar_paquete(ruta_o_id) if por_paquete else manager.desinstalar(ruta_o_id)
+                motivo = "" if ok else getattr(manager, "motivo", "delete_error")
+                afectados = ", ".join(getattr(manager, "afectados", [])[:12])
+            self.avisos_gestor.desinstalacion_terminada.emit(ok, motivo, afectados)
+
+        threading.Thread(target=tarea, daemon=True).start()
+
+    def pedir_confirmacion_borrado(self, nombre):
+        """Confirmación con 'Cancelar' por defecto: un clic o un Enter de más no borran nada."""
+        caja = QMessageBox(self)
+        caja.setIcon(QMessageBox.Icon.Warning)
+        caja.setWindowTitle(self.lang.get("title_delete", "Delete"))
+        caja.setText(f"{self.lang.get('msg_confirm_delete', 'Delete')} {nombre}?")
+        btn_borrar = caja.addButton(self.lang.get("btn_delete_named", "Remove {name}").replace("{name}", nombre),
+                                    QMessageBox.ButtonRole.DestructiveRole)
+        btn_cancelar = caja.addButton(self.lang.get("btn_cancel_short", "Cancel"), QMessageBox.ButtonRole.RejectRole)
+        caja.setDefaultButton(btn_cancelar)
+        caja.setEscapeButton(btn_cancelar)
+        btn_cancelar.setFocus()
+        caja.exec()
+        return caja.clickedButton() is btn_borrar
+
+    def resultado_desinstalacion(self, ok, motivo, afectados):
+        fila = getattr(self, "fila_eliminando", None)
+        self.fila_eliminando = None
+        if ok:
+            # La fila se queda en su sitio como "Eliminada" y todo sigue bloqueado un momento:
+            # así la lista no se reordena justo debajo del ratón.
+            if fila is not None:
+                fila.marcar_eliminada()
+            self.lbl_contador.setText(self.lang.get("deleted_app", "Removed"))
+            QTimer.singleShot(1800, self.terminar_borrado)
+            return
+        self.bloquear_eliminar(None)
+        texto = self.lang.get(motivo, self.lang.get("delete_error", "The app could not be removed."))
+        if afectados:
+            texto += f"\n\n{afectados}"
+        QMessageBox.warning(self, self.lang.get("title_delete", "Delete"), texto)
+
+    def terminar_borrado(self):
+        self.desinstalando = False
+        barra = self.scroll.verticalScrollBar()
+        posicion = barra.value()
+        self.cargar_lista_apps()
+        # Tras recargar, seguir más o menos donde estaba el usuario (no volver arriba)
+        QTimer.singleShot(0, lambda: barra.setValue(min(posicion, barra.maximum())))
 
     def resolver_ruta_icono(self, nombre_icono):
-        if os.path.isabs(nombre_icono) and os.path.exists(nombre_icono): return nombre_icono
-        rutas_sistema = ["/usr/share/pixmaps", "/usr/share/icons/hicolor/scalable/apps", "/usr/share/icons/hicolor/48x48/apps", "/usr/share/icons/hicolor/128x128/apps", os.path.expanduser("~/.local/share/icons")]
-        for ruta in rutas_sistema:
-            for ext in [".png", ".svg", ".xpm"]:
+        if os.path.isabs(nombre_icono) and os.path.exists(nombre_icono):
+            return nombre_icono
+        rutas = ["/usr/share/pixmaps", "/usr/share/icons/hicolor/scalable/apps",
+                 "/usr/share/icons/hicolor/48x48/apps", "/usr/share/icons/hicolor/128x128/apps",
+                 os.path.expanduser("~/.local/share/icons")]
+        for ruta in rutas:
+            for ext in (".png", ".svg", ".xpm"):
                 posible = os.path.join(ruta, f"{nombre_icono}{ext}")
-                if os.path.exists(posible): return posible
+                if os.path.exists(posible):
+                    return posible
         return nombre_icono
 
-    # --- EVENTOS DRAG & DROP ---
+    # ------------------------------------------------------ Arrastrar y soltar
+
     def dragEnterEvent(self, event):
-        if event.mimeData().hasUrls():
+        if event.mimeData().hasUrls() and not self.instalando:
             event.accept()
-            self.contenedor_icono.setStyleSheet("background-color: rgba(72, 126, 176, 0.15); border: 3px solid #487eb0; border-radius: 20px;")
+            self.contenedor_icono.setProperty("arrastrando", True)
+            self.repulir(self.contenedor_icono)
+        else:
+            event.ignore()
 
     def dragLeaveEvent(self, event):
-        self.contenedor_icono.setStyleSheet("")
+        self.contenedor_icono.setProperty("arrastrando", False)
+        self.repulir(self.contenedor_icono)
 
     def dropEvent(self, event):
-        self.contenedor_icono.setStyleSheet("")
+        self.contenedor_icono.setProperty("arrastrando", False)
+        self.repulir(self.contenedor_icono)
+        urls = [u for u in event.mimeData().urls() if u.isLocalFile()]
+        if not urls:
+            return
         self.cambiar_vista(0)
-        archivo = event.mimeData().urls()[0].toLocalFile()
-        self.preparar_archivo(archivo)
+        self.estado_inicial()
+        self.preparar_archivo(urls[0].toLocalFile())
 
     def seleccionar_archivo(self):
-        filtro = "Apps (*.deb *.AppImage *.flatpak *.flatpakref *.snap)"
+        filtro = "Apps (*.deb *.rpm *.AppImage *.appimage *.flatpak *.flatpakref *.snap)"
         archivo, _ = QFileDialog.getOpenFileName(self, self.lang.get("btn_select", "Open"), "", filtro)
-        if archivo: self.preparar_archivo(archivo)
-    
+        if archivo:
+            self.preparar_archivo(archivo)

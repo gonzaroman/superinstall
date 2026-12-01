@@ -6,8 +6,6 @@ from .base import BaseManager
 class FlatpakManager(BaseManager):
     def __init__(self, comunicador, lang):
         super().__init__(comunicador, lang)
-        
-        self.lang = lang # Recibimos las traducciones desde la App principal
 
     def obtener_datos(self, ruta_archivo):
         """Extrae el nombre legible y el peso, usando traducciones."""
@@ -58,14 +56,16 @@ class FlatpakManager(BaseManager):
             app_id = os.path.basename(ruta_archivo).split('.')[0]
         
         try:
-            res = subprocess.run(["flatpak", "info", "--system", app_id], capture_output=True)
+            # Sin --system/--user: lo busca en ambas instalaciones
+            res = subprocess.run(["flatpak", "info", app_id], capture_output=True)
             return res.returncode == 0
         except: return False
         
 
     def instalar(self, ruta_archivo):
         """Instala el paquete capturando el progreso real."""
-        comando = f"pkexec flatpak install --system -y --noninteractive --or-update '{ruta_archivo}'"
+        comando = ["pkexec", "flatpak", "install", "--system", "-y", "--noninteractive", "--or-update",
+                   os.path.abspath(ruta_archivo)]
         patron_progreso = r"(\d+)%"
         
         exito = self.ejecutar_comando_con_progreso(comando, patron_progreso)
@@ -74,8 +74,7 @@ class FlatpakManager(BaseManager):
         if not exito and self.esta_instalado(ruta_archivo):
             exito = True 
 
-        # Enviamos la LLAVE del mensaje, no el texto
-        self.comunicador.instalacion_completada.emit(exito, "install_success" if exito else "install_error")
+        self.emitir_resultado(exito)
 
     def buscar_icono(self, ruta_archivo):
         """Busca el icono antes de instalar. Flatpak no lo permite fácilmente sin instalar,
@@ -126,7 +125,8 @@ class FlatpakManager(BaseManager):
         return "preferences-desktop-apps"
 
     def desinstalar(self, app_id):
-        """Desinstala la aplicación del sistema."""
+        """Desinstala la aplicación (flatpak pide la contraseña con su propio diálogo si es de sistema)."""
+        self.motivo = "delete_error"
         try:
             comando = ["flatpak", "uninstall", "-y", "--noninteractive", app_id]
             res = subprocess.run(comando, capture_output=True, text=True)

@@ -31,3 +31,5 @@ env/
 .DS_Store
 Thumbs.db
 *.log
+# Paquetes generados por build-deb.sh
+dist/

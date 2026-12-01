@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+    # Restos de versiones antiguas (entorno virtual y cachés de Python)
+    rm -rf /usr/share/superinstall/venv
+    find /usr/share/superinstall -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
+    rmdir --ignore-fail-on-non-empty /usr/share/superinstall 2>/dev/null || true
+
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database -q /usr/share/applications || true
+    fi
+fi
+
+exit 0

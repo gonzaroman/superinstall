@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=SuperInstall
+GenericName=Universal Installer
+GenericName[es]=Instalador universal
+Comment=Install .deb, .rpm, AppImage, Flatpak and Snap apps by drag and drop
+Comment[es]=Instala apps .deb, .rpm, AppImage, Flatpak y Snap arrastrando el archivo
+Exec=superinstall %f
+Icon=superinstall
+Terminal=false
+Categories=System;PackageManager;Utility;
+Keywords=install;package;deb;rpm;appimage;flatpak;snap;instalar;paquete;
+MimeType=application/vnd.debian.binary-package;application/x-deb;application/x-debian-package;application/x-rpm;application/x-redhat-package-manager;application/vnd.appimage;application/x-iso9660-appimage;application/vnd.flatpak;application/vnd.flatpak.ref;application/vnd.snap;
+StartupWMClass=superinstall

@@ -1,6 +1,6 @@
 # 📦 SuperInstall — Universal App Installer for Linux (.deb, .rpm, AppImage, Flatpak, Snap)
 
-[![Version](https://img.shields.io/badge/version-1.1.2-blue.svg)](https://github.com/gonzaroman/superinstall/releases)
+[![Version](https://img.shields.io/badge/version-1.1.3-blue.svg)](https://github.com/gonzaroman/superinstall/releases)
 [![Platform](https://img.shields.io/badge/platform-Linux-orange.svg)](https://github.com/gonzaroman/superinstall)
 
 **SuperInstall** is a free, open-source graphical package installer for Linux. Forget about different terminal
@@ -46,10 +46,10 @@ and on **old computers too**: it uses the Qt library shipped by your distributio
 
 ### Debian, Ubuntu, Linux Mint, Zorin OS, Pop!_OS…
 
-1. Download `superinstall_1.1.2_all.deb` from the [Releases](https://github.com/gonzaroman/superinstall/releases) page.
+1. Download `superinstall_1.1.3_all.deb` from the [Releases](https://github.com/gonzaroman/superinstall/releases) page.
 2. Install it (apt installs the dependencies automatically):
    ```bash
-   sudo apt install ./superinstall_1.1.2_all.deb
+   sudo apt install ./superinstall_1.1.3_all.deb
    ```
 
 ### Any other distribution (Fedora, openSUSE, Arch, Manjaro…)

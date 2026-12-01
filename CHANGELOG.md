@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.3
+
+* **New icon:** a white rounded tile with a blue rocket, in the style of current macOS and Linux icon themes.
+  The old white-only rocket was hard to see on light docks and panels.
+
 ## 1.1.2
 
 * **Fixed:** docks (Plank, Dash to Dock, Dash to Panel, Xfce docks…) showed a second generic icon for the

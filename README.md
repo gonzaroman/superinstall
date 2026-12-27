@@ -5,8 +5,12 @@
 
 **SuperInstall** is a free, open-source graphical package installer for Linux. Forget about different terminal
 commands for every format (`dpkg -i`, `rpm -i`, `chmod +x`, `flatpak install`, `snap install`…): just drag, drop and
-install — or uninstall — `.deb`, `.rpm`, AppImage, Flatpak and Snap apps from a single window. A lightweight,
-distro-independent alternative to GDebi and the software center for packages you download from the web.
+install — or uninstall — `.deb`, `.rpm`, AppImage, Flatpak and Snap apps from a single window. Lightweight and
+distro-independent, for the packages you download from the web.
+
+**[Website](https://gonzaroman.github.io/superinstall/)** · Guides: [install a .deb file](https://gonzaroman.github.io/superinstall/how-to-install-deb-file-linux.html) ·
+[install an AppImage](https://gonzaroman.github.io/superinstall/how-to-install-appimage-linux.html) ·
+[uninstall apps on Linux](https://gonzaroman.github.io/superinstall/uninstall-apps-linux.html)
 
 It works on **any Linux distribution** (Ubuntu, Debian, Linux Mint, Zorin OS, Pop!_OS, Fedora, openSUSE, Arch, Manjaro…)
 and on **old computers too**: it uses the Qt library shipped by your distribution, so it runs even on CPUs without SSE4.2

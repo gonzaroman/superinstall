@@ -32,7 +32,7 @@ nav .n{display:flex;align-items:center;gap:10px;font-weight:700;margin-right:aut
 .b.f{background:var(--btn);color:var(--btnink)}.b.f:hover{filter:brightness(1.12)}.b.o{color:var(--ink);border-color:var(--line)}.b.o:hover{border-color:var(--link)}
 .acts{display:flex;flex-wrap:wrap;gap:12px}.fine{font-size:15px;color:var(--soft);margin-top:16px}
 section{padding:clamp(52px,8vw,100px) 0}.alt{background:var(--alt)}.big{max-width:19em}.big+p{color:var(--soft);font-size:1.15rem;max-width:38em;margin-top:20px}
-.row{display:grid;grid-template-columns:5fr 7fr;gap:clamp(28px,5vw,72px);align-items:center;padding:clamp(28px,4vw,52px) 0}.row p{color:var(--soft);margin-top:14px}
+.row{display:grid;grid-template-columns:5fr 7fr;gap:clamp(28px,5vw,72px);align-items:center;padding:clamp(28px,4vw,52px) 0}.row>div{min-width:0}.row p{color:var(--soft);margin-top:14px}
 .row.r{grid-template-columns:7fr 5fr}.row.r>div:first-child{order:2}.row h2{font-size:clamp(1.5rem,2.7vw,2.05rem)}
 .pic img{border-radius:var(--ir);margin-inline:auto}.pic.sh img{box-shadow:0 0 0 1px var(--line),0 18px 50px rgba(0,0,0,.18)}.pic.duo{display:flex;gap:18px;justify-content:center}.pic.duo img{width:min(46%,250px);margin:0}
 .pic:not(.duo) img.p{max-width:min(100%,300px)}
@@ -47,6 +47,9 @@ article h2{font-size:clamp(1.35rem,2.6vw,1.7rem);margin-top:48px}article p,artic
 article h3{margin-top:34px;font-size:1.2rem}
 article img{margin:28px auto 0;border-radius:var(--ir);box-shadow:0 0 0 1px var(--line),0 14px 40px rgba(0,0,0,.16)}article img.p{max-width:270px}
 .get{background:var(--alt);border-radius:16px;padding:clamp(24px,4vw,36px)}.get h2{font-size:1.45rem}.get>p{color:var(--soft);margin:10px 0 20px}.get .fine{margin:14px 0 0}.more{padding:40px 0 64px}.more h2{font-size:1.25rem}.more ul{padding-left:1.2em}.more li{margin-top:8px}
+.quick{display:flex;align-items:center;gap:16px;margin-top:28px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--alt)}article .quick p{margin:0;flex:1;font-size:16px;line-height:1.45}article .quick img{margin:0;box-shadow:none;border-radius:10px;flex:none}.quick .b{padding:10px 18px;font-size:16px;white-space:nowrap}
+.vid{display:block;position:relative;margin-top:36px;border-radius:16px;overflow:hidden;aspect-ratio:16/9;background:#000}.vid img,.vid iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}.vid svg{position:absolute;inset:0;margin:auto;width:clamp(64px,9vw,104px);transition:transform .2s}.vid:hover svg{transform:scale(1.07)}
+@media(max-width:560px){.quick{flex-wrap:wrap}.quick .b{width:100%;text-align:center}}
 @media(max-width:760px){.row,.row.r,.tiles,.steps,dl{grid-template-columns:1fr}.row.r>div:first-child{order:0}.fam{columns:1}nav{gap:16px}.b{padding:12px 18px}}
 .hero header{padding:clamp(28px,5vw,64px) 0 36px}.hero h1{max-width:11em}.hero .drop{border:3px dashed #39415a;border-radius:28px;padding:clamp(14px,3vw,36px);margin-bottom:8px}
 .fmt{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;list-style:none;margin:0 0 clamp(14px,3vw,32px);padding:0}.fmt li{border:1px solid #39415a;background:var(--alt);border-radius:999px;padding:6px 18px;font-weight:700}
@@ -56,6 +59,7 @@ article img{margin:28px auto 0;border-radius:var(--ir);box-shadow:0 0 0 1px var(
 <div class="w"><nav><a class="n" href="./"><img src="icon.png" width="34" height="34" alt="">SuperInstall</a><a href="https://github.com/gonzaroman/superinstall">GitHub</a><a href="./#install">Install</a></nav></div>
 <main><article><h1>How to install an AppImage on Linux</h1>
 <p class="lead">An AppImage is a whole app in a single file. It doesn't need installing: you make it executable and open it. The annoying part is that it doesn't show up in your applications menu.</p>
+<div class="quick"><img src="icon.png" width="48" height="48" alt=""><p><b>SuperInstall</b> installs and removes .deb, .rpm, AppImage, Flatpak and Snap apps without the terminal. Free.</p><a class="b f" href="https://github.com/gonzaroman/superinstall/releases/latest">Download for Linux</a></div>
 <h2>Run it</h2>
 <p>With the mouse: right-click the file, open <b>Properties</b> and allow it to run as a program. The name of the option depends on your desktop. Then double-click it. With the terminal:</p>
 <pre tabindex="0">chmod +x app-name.AppImage
@@ -74,7 +78,7 @@ article img{margin:28px auto 0;border-radius:var(--ir);box-shadow:0 0 0 1px var(
 <p>From the app's official site or its repository. An AppImage can do anything you can do on your computer, and nobody reviews it for you.</p>
 </article>
 <div class="end"><aside class="get"><h2>Install Linux apps without the terminal</h2><p>SuperInstall is free and open source.</p><div class="acts"><a class="b f" href="https://github.com/gonzaroman/superinstall/releases/latest">Download for Linux</a><a class="b o" href="./">See how it works</a></div><p class="fine">Free and open source. Ubuntu, Debian, Linux Mint, Zorin OS, Fedora, openSUSE, Arch and more.</p></aside>
-<div class="more"><h2>More guides</h2><ul><li><a href="how-to-install-deb-file-linux.html">How to install a .deb file</a></li><li><a href="uninstall-apps-linux.html">How to uninstall apps on Linux</a></li></ul></div></div></main>
+<div class="more"><h2>More guides</h2><ul><li><a href="how-to-install-deb-file-linux.html">How to install a .deb file</a></li><li><a href="uninstall-apps-linux.html">How to uninstall apps on Linux</a></li><li><a href="how-to-install-rpm-file-linux.html">How to install an .rpm file</a></li><li><a href="deb-rpm-appimage-flatpak-snap-differences.html">.deb, .rpm, AppImage, Flatpak or Snap?</a></li><li><a href="appimage-not-opening-linux.html">AppImage won&#x27;t open: how to fix it</a></li></ul></div></div></main>
 <footer><div class="w"><p class="l"><a href="https://github.com/gonzaroman/superinstall">GitHub</a><a href="https://github.com/gonzaroman/superinstall/issues">Report a problem</a><a href="https://github.com/gonzaroman/superinstall/blob/main/LICENSE">GPL-3.0 license</a></p>
 <p>More free, open source apps by the same author:</p><ul class="fam"><li><a href="https://gonzaroman.github.io/ConnectAndroidMac/">CableToMac</a>: Connect an Android phone to a Mac</li><li><a href="https://gonzaroman.github.io/magic-middle-click/">Magic Middle Click</a>: Middle click for the Magic Mouse</li><li><a href="https://gonzaroman.github.io/RainDesktop/">RainDesktop</a>: Rain behind your Mac&#x27;s windows</li><li><a href="https://gonzaroman.github.io/acornix/">Acornix</a>: AI app builder and shortcuts for Android</li><li><a href="https://gonzaroman.github.io/IHMT-MEMORY/">IHMT Memory</a>: Long-term memory for AI coding agents</li></ul><p>SuperInstall is an independent project. The names of the distributions belong to their owners.</p></div></footer>
 </body>
